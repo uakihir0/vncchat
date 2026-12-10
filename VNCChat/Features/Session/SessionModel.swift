@@ -75,6 +75,14 @@ final class SessionModel {
     var viewOnly: Bool
     var clipboardSyncEnabled = true
 
+    // Input state.
+    var stickyModifiers: Set<KeyModifier> = []
+    /// Last pointer position in framebuffer pixels.
+    var pointerLocation: CGPoint?
+    var lastHumanInputAt: Date?
+    /// Called on every human input event (used for AI takeover).
+    var onHumanInput: (() -> Void)?
+
     private(set) var client: RFBClient?
     private var demoSession: RFBServerSession?
     private var tasks: [Task<Void, Never>] = []

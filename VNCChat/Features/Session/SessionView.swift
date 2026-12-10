@@ -9,7 +9,11 @@ struct SessionView: View {
 
     @Environment(\.modelContext) private var modelContext
     @AppStorage(SettingsKey.clipboardSync) private var clipboardSync = true
+    @AppStorage(SettingsKey.touchMode) private var touchMode = TouchInputMode.direct.rawValue
+    @AppStorage(SettingsKey.naturalScrolling) private var naturalScrolling = true
+    @AppStorage(SettingsKey.showRemoteCursor) private var showRemoteCursor = true
     @State private var showsControls = true
+    @State private var screenController = RemoteScreenController()
 
     var body: some View {
         ZStack {
@@ -19,12 +23,21 @@ struct SessionView: View {
         }
         .overlay(alignment: .top) {
             if showsControls {
-                SessionToolbar(model: model, onClose: close)
+                SessionToolbar(model: model, screen: screenController, onClose: close)
                     .padding(.top, 8)
                     .padding(.horizontal, 12)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        #if os(iOS)
+        .safeAreaInset(edge: .bottom) {
+            if model.isConnected, !model.viewOnly, showsControls {
+                KeyBar(model: model, controller: screenController)
+                    .padding(.bottom, 4)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        #endif
         .animation(.smooth, value: showsControls)
         .animation(.smooth, value: model.phase)
         .sheet(isPresented: needsCredentials) {
@@ -62,13 +75,23 @@ struct SessionView: View {
 
     @ViewBuilder
     private var screen: some View {
-        if let frame = model.frame {
-            Image(decorative: frame, scale: 1)
-                .resizable()
-                .interpolation(.medium)
-                .aspectRatio(contentMode: .fit)
-                .ignoresSafeArea(edges: .bottom)
-                .accessibilityLabel("Remote screen of \(model.title)")
+        if model.frame != nil {
+            RemoteScreen(
+                model: model,
+                controller: screenController,
+                frame: model.frame,
+                frameSequence: model.frameSequence,
+                framebufferSize: model.framebufferSize,
+                cursor: model.remoteCursor,
+                keyboardVisible: screenController.softwareKeyboardVisible,
+                highlight: screenController.agentHighlight,
+                resetRequests: screenController.resetZoomRequests,
+                touchMode: TouchInputMode(rawValue: touchMode) ?? .direct,
+                naturalScrolling: naturalScrolling,
+                showsRemoteCursor: showRemoteCursor
+            )
+            .ignoresSafeArea(edges: .bottom)
+            .accessibilityLabel("Remote screen of \(model.title)")
         }
     }
 
@@ -161,6 +184,7 @@ struct SessionView: View {
 /// Floating glass control strip shown above the remote screen.
 struct SessionToolbar: View {
     @Bindable var model: SessionModel
+    @Bindable var screen: RemoteScreenController
     var onClose: () -> Void
 
     var body: some View {
@@ -173,8 +197,8 @@ struct SessionToolbar: View {
                 }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
-                .keyboardShortcut("w", modifiers: [.command])
-                .help("Disconnect")
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .help("Disconnect (⇧⌘W)")
 
                 HStack(spacing: 8) {
                     Circle()
@@ -199,6 +223,15 @@ struct SessionToolbar: View {
                 Spacer(minLength: 0)
 
                 HStack(spacing: 4) {
+                    Button { model.viewOnly.toggle() } label: {
+                        Image(systemName: model.viewOnly ? "eye" : "cursorarrow.rays")
+                    }
+                    .help(model.viewOnly ? "View only – tap to allow control" : "Controlling – tap for view only")
+                    .accessibilityLabel(model.viewOnly ? "View only" : "Control enabled")
+                    Button { screen.resetZoom() } label: {
+                        Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    }
+                    .help("Fit to window")
                     Button { model.sendLocalClipboard() } label: {
                         Image(systemName: "doc.on.clipboard")
                     }

@@ -1,6 +1,9 @@
 import Foundation
 import Network
+import OSLog
 import RFB
+
+private let log = Logger(subsystem: "io.github.uakihir0.vncchat", category: "demo-server")
 
 /// Starts in-process demo sessions without any networking.
 public enum DemoServer {
@@ -8,7 +11,13 @@ public enum DemoServer {
     public static func makeLocalTransport(password: String? = nil) -> (transport: MemoryTransport, session: RFBServerSession) {
         let (client, server) = MemoryTransport.pair()
         let session = RFBServerSession(transport: server, password: password)
-        Task { try? await session.run() }
+        Task {
+            do {
+                try await session.run()
+            } catch {
+                log.notice("Demo session ended: \(String(describing: error), privacy: .public)")
+            }
+        }
         return (client, session)
     }
 }
