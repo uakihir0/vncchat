@@ -15,7 +15,104 @@ struct SessionView: View {
     @State private var showsControls = true
     @State private var screenController = RemoteScreenController()
 
+    @AppStorage(SettingsKey.sessionLayout) private var layoutPreference = SessionLayoutPreference.automatic.rawValue
+    @AppStorage(SettingsKey.aiUsePrivateCloud) private var usePrivateCloud = false
+    @AppStorage(SettingsKey.aiConfirmActions) private var confirmActions = false
+    @AppStorage(SettingsKey.aiMaxSteps) private var maxSteps = 20
+    @AppStorage(SettingsKey.aiIncludeScreen) private var includeScreen = true
+    @SceneStorage("session.paneRatio") private var paneRatio = 0.62
+    @State private var showsAssistant = true
+    @State private var assistant: AssistantModel?
+    @State private var containerSize: CGSize = .zero
+    @State private var isHalfFolded = false
+    @State private var didApplyInitialLayout = false
+
     var body: some View {
+        SessionSplitView(layout: layout, showsAssistant: showsAssistant, ratio: $paneRatio) {
+            screenArea
+        } assistant: {
+            if let assistant {
+                ChatPanel(assistant: assistant) { showsAssistant = false }
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            containerSize = size
+            // Small screens start with the assistant tucked away; large ones (iPad, unfolded Duo) show it.
+            if !didApplyInitialLayout, size.width > 0 {
+                didApplyInitialLayout = true
+                if layout == .overlay { showsAssistant = false }
+            }
+        }
+        .trackHalfFold($isHalfFolded)
+        .animation(.smooth, value: layout)
+        .animation(.smooth, value: showsAssistant)
+        #if os(iOS)
+        .sheet(isPresented: overlaySheetBinding) {
+            if let assistant {
+                ChatPanel(assistant: assistant) { showsAssistant = false }
+                    .presentationDetents([.fraction(0.4), .medium, .large])
+                    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                    .presentationContentInteraction(.scrolls)
+            }
+        }
+        #else
+        .overlay(alignment: .trailing) {
+            if layout == .overlay, showsAssistant, let assistant {
+                ChatPanel(assistant: assistant) { showsAssistant = false }
+                    .frame(width: 380)
+                    .frame(maxHeight: .infinity)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                    .padding(16)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        #endif
+        .onAppear(perform: makeAssistant)
+        .onChange(of: usePrivateCloud) { applyAssistantSettings() }
+        .onChange(of: confirmActions) { applyAssistantSettings() }
+        .onChange(of: maxSteps) { applyAssistantSettings() }
+        .onChange(of: includeScreen) { assistant?.includeScreen = includeScreen }
+        .onChange(of: layout) { _, newLayout in
+            // Folding a phone back to its compact screen hides the panel instead of covering the desktop.
+            if newLayout == .overlay, Platform.isPhone { showsAssistant = false }
+        }
+        .task {
+            model.clipboardSyncEnabled = clipboardSync
+            model.connect()
+        }
+        .onChange(of: clipboardSync) { model.clipboardSyncEnabled = clipboardSync }
+        .onChange(of: model.phase) { _, phase in
+            if phase == .connected { recordConnection() }
+            if phase != .connected { assistant?.stop() }
+        }
+        .onDisappear {
+            assistant?.stop()
+            saveThumbnail()
+            model.disconnect()
+        }
+        #if os(iOS)
+        .statusBarHidden(!showsControls)
+        .persistentSystemOverlays(.hidden)
+        #endif
+        .navigationTitle(model.title)
+    }
+
+    private var layout: ResolvedSessionLayout {
+        ResolvedSessionLayout.resolve(
+            SessionLayoutPreference(rawValue: layoutPreference) ?? .automatic,
+            size: containerSize, halfFolded: isHalfFolded
+        )
+    }
+
+    private var overlaySheetBinding: Binding<Bool> {
+        Binding(
+            get: { layout == .overlay && showsAssistant && assistant != nil && model.isConnected },
+            set: { if !$0 { showsAssistant = false } }
+        )
+    }
+
+    private var screenArea: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             screen
@@ -23,10 +120,21 @@ struct SessionView: View {
         }
         .overlay(alignment: .top) {
             if showsControls {
-                SessionToolbar(model: model, screen: screenController, onClose: close)
-                    .padding(.top, 8)
-                    .padding(.horizontal, 12)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                SessionToolbar(
+                    model: model, screen: screenController,
+                    showsAssistant: $showsAssistant, layoutPreference: $layoutPreference,
+                    onClose: close
+                )
+                .padding(.top, 8)
+                .padding(.horizontal, 12)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let assistant, assistant.isAgentRunning {
+                AgentActivityPill(assistant: assistant) { showsAssistant = true }
+                    .padding(.bottom, 64)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         #if os(iOS)
@@ -40,6 +148,7 @@ struct SessionView: View {
         #endif
         .animation(.smooth, value: showsControls)
         .animation(.smooth, value: model.phase)
+        .animation(.smooth, value: assistant?.isAgentRunning)
         .sheet(isPresented: needsCredentials) {
             CredentialsSheet(
                 serverName: model.connection.name,
@@ -54,23 +163,20 @@ struct SessionView: View {
             )
             .interactiveDismissDisabled()
         }
-        .task {
-            model.clipboardSyncEnabled = clipboardSync
-            model.connect()
-        }
-        .onChange(of: clipboardSync) { model.clipboardSyncEnabled = clipboardSync }
-        .onChange(of: model.phase) { _, phase in
-            if phase == .connected { recordConnection() }
-        }
-        .onDisappear {
-            saveThumbnail()
-            model.disconnect()
-        }
-        #if os(iOS)
-        .statusBarHidden(!showsControls)
-        .persistentSystemOverlays(.hidden)
-        #endif
-        .navigationTitle(model.title)
+    }
+
+    private func makeAssistant() {
+        guard assistant == nil else { return }
+        assistant = AssistantModel(session: model, screen: screenController)
+        assistant?.includeScreen = includeScreen
+        applyAssistantSettings()
+    }
+
+    private func applyAssistantSettings() {
+        guard let assistant else { return }
+        assistant.modelChoice = usePrivateCloud ? .privateCloud : .onDevice
+        assistant.confirmEveryAction = confirmActions
+        assistant.maxSteps = maxSteps
     }
 
     @ViewBuilder
@@ -185,6 +291,8 @@ struct SessionView: View {
 struct SessionToolbar: View {
     @Bindable var model: SessionModel
     @Bindable var screen: RemoteScreenController
+    @Binding var showsAssistant: Bool
+    @Binding var layoutPreference: String
     var onClose: () -> Void
 
     var body: some View {
@@ -243,6 +351,71 @@ struct SessionToolbar: View {
                 }
                 .buttonStyle(.glass)
                 .disabled(!model.isConnected)
+
+                Menu {
+                    Picker("Layout", selection: $layoutPreference) {
+                        ForEach(SessionLayoutPreference.allCases) { option in
+                            Label(option.title, systemImage: option.symbol).tag(option.rawValue)
+                        }
+                    }
+                } label: {
+                    Image(systemName: (SessionLayoutPreference(rawValue: layoutPreference) ?? .automatic).symbol)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.glass)
+                .help("Layout")
+                .accessibilityLabel("Layout")
+
+                Button { showsAssistant.toggle() } label: {
+                    Label("Assistant", systemImage: "sparkles")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(showsAssistant ? .accentColor : .gray)
+                .keyboardShortcut("j", modifiers: [.command])
+                .help("Show or hide the assistant (⌘J)")
+            }
+        }
+    }
+}
+
+/// Floating status shown on the remote screen while the agent works.
+struct AgentActivityPill: View {
+    let assistant: AssistantModel
+    var onShowAssistant: () -> Void
+
+    var body: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 10) {
+                Button(action: onShowAssistant) {
+                    HStack(spacing: 8) {
+                        Image(systemName: assistant.isAgentPaused ? "hand.raised.fill" : "sparkles")
+                            .symbolEffect(.pulse, isActive: !assistant.isAgentPaused)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(assistant.isAgentPaused ? "Agent paused" : (assistant.activeRun?.statusText ?? "Agent working"))
+                                .font(.subheadline.weight(.semibold))
+                            Text(assistant.isAgentPaused ? "Resume when you're ready" : "Touch the screen to take over")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(.accentColor.opacity(0.25)).interactive(), in: .capsule)
+                if assistant.isAgentPaused {
+                    Button { assistant.resumeAgent() } label: { Image(systemName: "play.fill") }
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Resume agent")
+                }
+                Button { assistant.stop() } label: { Image(systemName: "stop.fill") }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .tint(.red)
+                    .accessibilityLabel("Stop agent")
             }
         }
     }
