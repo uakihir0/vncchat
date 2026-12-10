@@ -1,15 +1,26 @@
 import SwiftUI
 
 struct RootView: View {
-    var body: some View {
-        ContentUnavailableView(
-            "VNCChat",
-            systemImage: "display",
-            description: Text("Remote desktop with an on-device AI copilot.")
-        )
-    }
-}
+    @Environment(\.openWindow) private var openWindow
+    @State private var presentedSession: SessionRequest?
 
-#Preview {
-    RootView()
+    var body: some View {
+        HomeView()
+            .environment(\.openSession, OpenSessionAction { request, newWindow in
+                #if os(macOS)
+                openWindow(value: request)
+                #else
+                if newWindow {
+                    openWindow(value: request)
+                } else {
+                    presentedSession = request
+                }
+                #endif
+            })
+            #if os(iOS)
+            .fullScreenCover(item: $presentedSession) { request in
+                SessionContainer(request: request) { presentedSession = nil }
+            }
+            #endif
+    }
 }

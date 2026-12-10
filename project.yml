@@ -27,6 +27,8 @@ targets:
         product: RFB
       - package: VNCKit
         product: ScreenAgent
+      - package: VNCKit
+        product: RFBDemoServer
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.uakihir0.vncchat
