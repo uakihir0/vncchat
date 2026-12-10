@@ -162,7 +162,37 @@ final class RemoteScreenNSView: NSView {
         inputHandler?.screenPointer(point(event), buttons: buttons)
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        guard let window else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(releaseAllInput),
+                                               name: NSWindow.didResignKeyNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(releaseAllInput),
+                                               name: NSApplication.didResignActiveNotification, object: nil)
+    }
+
+    /// Releases held keys and modifiers so nothing stays pressed on the server.
+    @objc func releaseAllInput() {
+        for keysym in heldKeys.values { inputHandler?.screenKey(keysym, down: false) }
+        heldKeys.removeAll()
+        let modifiers: [(NSEvent.ModifierFlags, UInt32)] = [
+            (.shift, KeySym.shiftLeft), (.control, KeySym.controlLeft),
+            (.option, KeySym.altLeft), (.command, KeySym.superLeft),
+        ]
+        for (flag, keysym) in modifiers where modifierFlags.contains(flag) {
+            inputHandler?.screenKey(keysym, down: false)
+        }
+        modifierFlags = []
+    }
+
     override func scrollWheel(with event: NSEvent) {
+        // While zoomed in, scrolling pans the view; hold Option to scroll the remote instead.
+        if geometry.zoom > 1.01, !event.modifierFlags.contains(.option) {
+            geometry.pan(by: CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY))
+            applyGeometry()
+            return
+        }
         var dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
         if !event.hasPreciseScrollingDeltas { dx *= 12; dy *= 12 }
         // AppKit deltas already include the user's natural scrolling preference; undo it when disabled here.
@@ -218,26 +248,23 @@ final class RemoteScreenNSView: NSView {
         modifierFlags = flags
     }
 
-    /// Sends shortcuts to the remote machine instead of the local menu bar (except ⌘Q).
+    /// Sends shortcuts to the remote machine instead of the local menu bar,
+    /// except ⌘Q (quit) and ⇧⌘W (disconnect).
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard window?.firstResponder === self, event.type == .keyDown else { return false }
-        if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "q" { return false }
-        keyDown(with: event)
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if flags.contains(.command), key == "q" { return false }
+        if flags.contains([.command, .shift]), key == "w" { return false }
+        // AppKit sends no keyUp for keys pressed with Command held, so press and release now.
+        guard let keysym = Self.keysym(for: event) else { return false }
+        inputHandler?.screenKey(keysym, down: true)
+        inputHandler?.screenKey(keysym, down: false)
         return true
     }
 
     override func resignFirstResponder() -> Bool {
-        // Release everything so no key stays stuck on the server.
-        for keysym in heldKeys.values { inputHandler?.screenKey(keysym, down: false) }
-        heldKeys.removeAll()
-        let modifiers: [(NSEvent.ModifierFlags, UInt32)] = [
-            (.shift, KeySym.shiftLeft), (.control, KeySym.controlLeft),
-            (.option, KeySym.altLeft), (.command, KeySym.superLeft),
-        ]
-        for (flag, keysym) in modifiers where modifierFlags.contains(flag) {
-            inputHandler?.screenKey(keysym, down: false)
-        }
-        modifierFlags = []
+        releaseAllInput()
         return super.resignFirstResponder()
     }
 

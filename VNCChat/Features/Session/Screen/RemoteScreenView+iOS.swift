@@ -32,6 +32,10 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
     private var scrollRemainder = CGPoint.zero
     private var lastPinchCentroid: CGPoint?
     private var heldKeys: [UIKeyboardHIDUsage: UInt32] = [:]
+    private var onePan: UIPanGestureRecognizer?
+    private var pinch: UIPinchGestureRecognizer?
+    /// Called when the software keyboard is dismissed by the system.
+    var onSoftwareKeyboardDismissed: (() -> Void)?
 
     /// Hidden responder that brings up the software keyboard.
     let keyboardProxy = KeyboardProxyView()
@@ -57,6 +61,8 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
         addSubview(keyboardProxy)
         installGestures()
         addInteraction(UIPointerInteraction(delegate: self))
+        NotificationCenter.default.addObserver(self, selector: #selector(releaseHeldKeys),
+                                               name: UIScene.willDeactivateNotification, object: nil)
         isAccessibilityElement = true
         accessibilityTraits = [.allowsDirectInteraction]
         accessibilityLabel = "Remote screen"
@@ -171,6 +177,7 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
         pan.maximumNumberOfTouches = 1
         pan.delegate = self
         addGestureRecognizer(pan)
+        onePan = pan
 
         let twoFingerPan = UIPanGestureRecognizer(target: self, action: #selector(handleTwoFingerPan(_:)))
         twoFingerPan.minimumNumberOfTouches = 2
@@ -187,6 +194,7 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
         pinch.delegate = self
         addGestureRecognizer(pinch)
+        self.pinch = pinch
 
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
         addGestureRecognizer(hover)
@@ -199,8 +207,8 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        (g is UIPinchGestureRecognizer && other is UIPanGestureRecognizer)
-            || (g is UIPanGestureRecognizer && other is UIPinchGestureRecognizer)
+        // The pinch handles its own panning, so it must not run together with the two-finger pan.
+        (g === pinch && other === onePan) || (g === onePan && other === pinch)
     }
 
     private func framebufferPoint(_ recognizer: UIGestureRecognizer) -> CGPoint {
@@ -245,7 +253,14 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
             movePointer(by: CGPoint(x: delta.x * scale, y: delta.y * scale), buttons: [])
             return
         }
-        pointer = framebufferPoint(recognizer)
+        if recognizer.state == .began {
+            // Press where the finger landed, not where the pan was recognised.
+            let location = recognizer.location(in: self)
+            let translation = recognizer.translation(in: self)
+            pointer = geometry.framebufferPoint(for: CGPoint(x: location.x - translation.x, y: location.y - translation.y))
+        } else {
+            pointer = framebufferPoint(recognizer)
+        }
         updateCursorLayer()
         switch recognizer.state {
         case .began:
@@ -269,6 +284,7 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleTwoFingerPan(_ recognizer: UIPanGestureRecognizer) {
+        if let pinch, pinch.state == .began || pinch.state == .changed { return }
         let delta = recognizer.translation(in: self)
         recognizer.setTranslation(.zero, in: self)
         if geometry.zoom > 1.01 {
@@ -336,6 +352,12 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
 
     private func becomeFirstResponderIfNeeded() {
         if !isFirstResponder, !keyboardProxy.isFirstResponder { becomeFirstResponder() }
+    }
+
+    /// Releases every key still held on the server (e.g. when the app is backgrounded).
+    @objc func releaseHeldKeys() {
+        for keysym in heldKeys.values { inputHandler?.screenKey(keysym, down: false) }
+        heldKeys.removeAll()
     }
 
     func setSoftwareKeyboardVisible(_ visible: Bool) {
@@ -452,6 +474,16 @@ final class KeyboardProxyView: UIView, UIKeyInput {
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         if owner?.handle(presses, down: false) != true { super.pressesEnded(presses, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if owner?.handle(presses, down: false) != true { super.pressesCancelled(presses, with: event) }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { owner?.onSoftwareKeyboardDismissed?() }
+        return resigned
     }
 }
 #endif

@@ -35,6 +35,8 @@ struct RemoteScreen {
         let model: SessionModel
         var lastResetRequest = 0
         var lastHighlight: CGPoint?
+        var lastKeyboardVisible = false
+        weak var controller: RemoteScreenController?
         init(model: SessionModel) { self.model = model }
 
         func screenPointer(_ point: CGPoint, buttons: PointerButtons) { model.userPointer(point, buttons: buttons) }
@@ -54,6 +56,12 @@ extension RemoteScreen: UIViewRepresentable {
     func makeUIView(context: Context) -> RemoteScreenUIView {
         let view = RemoteScreenUIView()
         view.inputHandler = context.coordinator
+        context.coordinator.controller = controller
+        view.onSoftwareKeyboardDismissed = { [weak coordinator = context.coordinator] in
+            guard let coordinator, coordinator.lastKeyboardVisible else { return }
+            coordinator.lastKeyboardVisible = false
+            coordinator.controller?.softwareKeyboardVisible = false
+        }
         return view
     }
 
@@ -63,7 +71,10 @@ extension RemoteScreen: UIViewRepresentable {
         view.showsRemoteCursor = showsRemoteCursor
         view.update(image: frame, framebufferSize: framebufferSize)
         view.update(cursor: cursor)
-        view.setSoftwareKeyboardVisible(keyboardVisible)
+        if context.coordinator.lastKeyboardVisible != keyboardVisible {
+            context.coordinator.lastKeyboardVisible = keyboardVisible
+            view.setSoftwareKeyboardVisible(keyboardVisible)
+        }
         sync(view, context.coordinator)
     }
 }

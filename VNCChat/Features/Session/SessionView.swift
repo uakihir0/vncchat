@@ -197,7 +197,8 @@ struct SessionToolbar: View {
                 }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
-                .help("Disconnect")
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+                .help("Disconnect (⇧⌘W)")
 
                 HStack(spacing: 8) {
                     Circle()

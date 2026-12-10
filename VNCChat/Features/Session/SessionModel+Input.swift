@@ -8,7 +8,8 @@ extension SessionModel {
     private var acceptsInput: Bool { isConnected && !viewOnly }
 
     func userPointer(_ point: CGPoint, buttons: PointerButtons) {
-        guard acceptsInput, let client else { return }
+        // Releases always go through so nothing stays pressed after switching to view only.
+        guard acceptsInput || (isConnected && buttons.isEmpty), let client else { return }
         noteHumanInput()
         pointerLocation = point
         client.movePointer(x: Int(point.x), y: Int(point.y), buttons: buttons)
@@ -31,7 +32,7 @@ extension SessionModel {
     }
 
     func userKey(_ keysym: UInt32, down: Bool) {
-        guard acceptsInput, let client else { return }
+        guard acceptsInput || (isConnected && !down), let client else { return }
         noteHumanInput()
         client.key(keysym, down: down)
     }
