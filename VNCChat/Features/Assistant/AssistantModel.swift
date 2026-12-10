@@ -21,9 +21,20 @@ final class AssistantModel {
         fileprivate let continuation: CheckedContinuation<Bool, Never>
     }
 
+    /// A finished run, shown briefly over the screen when the panel is hidden.
+    struct Outcome: Equatable {
+        let message: String
+        let succeeded: Bool
+    }
+
     let session: SessionModel
     let screen: RemoteScreenController
-    var mode: Mode = .agent
+    var mode: Mode = Mode(rawValue: UserDefaults.standard.string(forKey: SettingsKey.aiMode) ?? "") ?? .agent {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: SettingsKey.aiMode) }
+    }
+    /// The agent's open question, answered by the next message in Agent mode.
+    private(set) var pendingQuestion: (goal: String, question: String)?
+    private(set) var recentOutcome: Outcome?
     var draft = ""
     var includeScreen = true
     private(set) var messages: [ChatMessage] = []
@@ -71,8 +82,23 @@ final class AssistantModel {
         draft = ""
         switch mode {
         case .ask: ask(text)
-        case .agent: runAgent(goal: text)
+        case .agent:
+            if let pending = pendingQuestion {
+                // Continue the same task with the user's answer.
+                pendingQuestion = nil
+                runAgent(goal: pending.goal, display: text,
+                         context: "Earlier you asked the user: \(pending.question)\nThe user answered: \(text)")
+            } else {
+                runAgent(goal: text)
+            }
         }
+    }
+
+    /// Runs a finished task again from the current screen.
+    func retry(_ run: AgentRunState) {
+        guard !isBusy, session.isConnected else { return }
+        pendingQuestion = nil
+        runAgent(goal: run.goal)
     }
 
     func send(suggestion: String, mode: Mode) {
@@ -123,10 +149,11 @@ final class AssistantModel {
         change(&messages[index])
     }
 
-    private func runAgent(goal: String) {
+    private func runAgent(goal: String, display: String? = nil, context: String? = nil) {
         guard let client = session.client else { return }
-        messages.append(ChatMessage(role: .user, text: goal))
+        messages.append(ChatMessage(role: .user, text: display ?? goal))
         let run = AgentRunState(goal: goal)
+        let fullGoal = context.map { "\(goal)\n\($0)" } ?? goal
         messages.append(ChatMessage(role: .agent, text: "", run: run))
         activeRun = run
         isBusy = true
@@ -150,8 +177,9 @@ final class AssistantModel {
         }
         self.runner = runner
         task = Task {
-            _ = await runner.run(goal: goal)
+            let outcome = await runner.run(goal: fullGoal)
             run.finishedAt = Date()
+            finish(run, with: outcome)
             screen.agentHighlight = nil
             isBusy = false
             activeRun = nil
@@ -202,8 +230,36 @@ final class AssistantModel {
         }
     }
 
+    private func finish(_ run: AgentRunState, with outcome: AgentRunner.Outcome) {
+        switch outcome {
+        case .completed(let message):
+            Platform.notify(.success)
+            show(Outcome(message: message.isEmpty ? "Done" : message, succeeded: true))
+        case .needsInput(let question):
+            pendingQuestion = (run.goal, question)
+            Platform.notify(.warning)
+            show(Outcome(message: question, succeeded: false))
+        case .stopped(let reason), .failed(let reason):
+            Platform.notify(.error)
+            show(Outcome(message: reason, succeeded: false))
+        }
+    }
+
+    private func show(_ outcome: Outcome) {
+        recentOutcome = outcome
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if recentOutcome == outcome { recentOutcome = nil }
+        }
+    }
+
+    func dismissOutcome() {
+        recentOutcome = nil
+    }
+
     private func requestApproval(summary: String, reason: String) async -> Bool {
-        await withCheckedContinuation { continuation in
+        Platform.notify(.warning)
+        return await withCheckedContinuation { continuation in
             pendingApproval = PendingApproval(summary: summary, reason: reason, continuation: continuation)
         }
     }
@@ -244,6 +300,7 @@ final class AssistantModel {
     func clearConversation() {
         guard !isBusy else { return }
         messages.removeAll()
+        pendingQuestion = nil
         assistant.reset()
     }
 

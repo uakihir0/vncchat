@@ -18,6 +18,8 @@ struct AgentRunCard: View {
             result
             if assistant.activeRun === run, !run.status.isFinished {
                 controls
+            } else {
+                finishedActions
             }
         }
         .padding(14)
@@ -62,6 +64,27 @@ struct AgentRunCard: View {
                     assistant.resolveApproval(allowed)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var finishedActions: some View {
+        switch run.status {
+        case .needsInput:
+            if assistant.pendingQuestion?.goal == run.goal {
+                Label("Reply below to continue", systemImage: "arrowshape.turn.up.left")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .stopped, .failed:
+            Button { assistant.retry(run) } label: {
+                Label("Try Again", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.glass)
+            .font(.callout)
+            .disabled(assistant.isBusy || !assistant.session.isConnected)
+        default:
+            EmptyView()
         }
     }
 
