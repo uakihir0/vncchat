@@ -128,3 +128,15 @@ public enum ClientMessage {
         return w.data
     }
 }
+
+/// Image quality / bandwidth trade-off for a session.
+public enum StreamQuality: String, Sendable, CaseIterable, Codable, Identifiable {
+    /// Pixel-exact encodings only (ZRLE, Hextile ...). Best on a LAN.
+    case lossless
+    /// Prefers Tight with high-quality JPEG for photographic content.
+    case balanced
+    /// Aggressive JPEG and compression for slow networks.
+    case lowBandwidth
+
+    public var id: String { rawValue }
+}
