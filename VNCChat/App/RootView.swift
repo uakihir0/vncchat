@@ -25,16 +25,26 @@ struct RootView: View {
             }
             #endif
             .onAppear(perform: openSessionFromLaunchArguments)
+            .onOpenURL { url in
+                if let request = SessionRequest(link: url.absoluteString) { open(request) }
+            }
     }
 
-    /// `-OpenSession demo` opens the demo desktop at launch (used by UI tests and screenshots).
-    private func openSessionFromLaunchArguments() {
-        guard !Self.didHandleLaunchArguments, UserDefaults.standard.string(forKey: "OpenSession") == "demo" else { return }
-        Self.didHandleLaunchArguments = true
+    private func open(_ request: SessionRequest) {
         #if os(macOS)
-        openWindow(value: SessionRequest.demo)
+        openWindow(value: request)
         #else
-        presentedSession = .demo
+        presentedSession = request
         #endif
+    }
+
+    /// `-OpenSession demo` or `-OpenSession vnc://host:port` opens a session at launch
+    /// (used by UI tests, screenshots and multi-display simulators).
+    private func openSessionFromLaunchArguments() {
+        guard !Self.didHandleLaunchArguments,
+              let link = UserDefaults.standard.string(forKey: "OpenSession"),
+              let request = SessionRequest(link: link) else { return }
+        Self.didHandleLaunchArguments = true
+        open(request)
     }
 }

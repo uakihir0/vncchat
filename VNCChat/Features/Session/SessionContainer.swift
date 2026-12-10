@@ -34,6 +34,8 @@ struct SessionContainer: View {
         switch request {
         case .demo:
             model = SessionModel(connection: .demo)
+        case .address(let host, let port, let username):
+            model = SessionModel(connection: .adHoc(host: host, port: port, username: username))
         case .saved:
             if let profile { model = SessionModel(connection: ConnectionSnapshot(profile: profile)) }
         }
