@@ -1,6 +1,7 @@
 import RFB
 import SwiftData
 import SwiftUI
+import TipKit
 
 /// Full-screen remote desktop with floating Liquid Glass controls.
 struct SessionView: View {
@@ -26,6 +27,9 @@ struct SessionView: View {
     @State private var containerSize: CGSize = .zero
     @State private var isHalfFolded = false
     @State private var didApplyInitialLayout = false
+    @State private var showsGestureGuide = false
+    @State private var hardwareKeyboard = HardwareKeyboardMonitor()
+    @AppStorage(SettingsKey.keyBarWithHardwareKeyboard) private var keyBarWithHardwareKeyboard = false
 
     var body: some View {
         SessionSplitView(layout: layout, showsAssistant: showsAssistant, ratio: $paneRatio) {
@@ -131,6 +135,7 @@ struct SessionView: View {
                 SessionToolbar(
                     model: model, screen: screenController,
                     showsAssistant: $showsAssistant, layoutPreference: $layoutPreference,
+                    onShowGuide: { showsGestureGuide = true },
                     onClose: close
                 )
                 .padding(.top, 8)
@@ -147,9 +152,17 @@ struct SessionView: View {
                     if let assistant, assistant.isAgentRunning {
                         AgentActivityPill(assistant: assistant) { showsAssistant = true }
                             .transition(.opacity)
+                    } else if let assistant, let outcome = assistant.recentOutcome, !showsAssistant {
+                        AgentOutcomePill(outcome: outcome) {
+                            showsAssistant = true
+                            assistant.dismissOutcome()
+                        } onDismiss: {
+                            assistant.dismissOutcome()
+                        }
+                        .transition(.opacity)
                     } else {
                         #if os(iOS)
-                        if !model.viewOnly, showsControls {
+                        if !model.viewOnly, showsControls, !hardwareKeyboard.isConnected || keyBarWithHardwareKeyboard {
                             KeyBar(model: model, controller: screenController)
                                 .transition(.opacity)
                         }
@@ -166,6 +179,9 @@ struct SessionView: View {
         .animation(.smooth, value: assistant?.isAgentRunning)
         // The remote screen always sits on black, so its chrome always uses the dark appearance.
         .environment(\.colorScheme, .dark)
+        .sheet(isPresented: $showsGestureGuide) {
+            GestureGuideView()
+        }
         .sheet(isPresented: needsCredentials) {
             CredentialsSheet(
                 serverName: model.connection.name,
@@ -220,6 +236,21 @@ struct SessionView: View {
     @ViewBuilder
     private var statusOverlay: some View {
         switch model.phase {
+        case .reconnecting(let attempt, let total):
+            VStack(spacing: 14) {
+                ProgressView()
+                    .controlSize(.large)
+                Text("Connection lost")
+                    .font(.headline)
+                Text("Reconnecting… (\(attempt) of \(total))")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Button("Stop", action: close)
+                    .buttonStyle(.glass)
+            }
+            .padding(28)
+            .glassEffect(.regular, in: .rect(cornerRadius: 28))
         case .idle, .connecting:
             VStack(spacing: 16) {
                 ProgressView()
@@ -309,6 +340,7 @@ struct SessionToolbar: View {
     @Bindable var screen: RemoteScreenController
     @Binding var showsAssistant: Bool
     @Binding var layoutPreference: String
+    var onShowGuide: () -> Void = {}
     var onClose: () -> Void
 
     var body: some View {
@@ -381,6 +413,14 @@ struct SessionToolbar: View {
                     .buttonStyle(.glass)
                     .help("Layout")
                     .accessibilityLabel("Layout")
+
+                    Button(action: onShowGuide) {
+                        Image(systemName: "questionmark").frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .help("Gestures & Shortcuts")
+                    .accessibilityLabel("Gestures and shortcuts")
                 }
 
                 Button { showsAssistant.toggle() } label: {
@@ -391,6 +431,7 @@ struct SessionToolbar: View {
                 .buttonStyle(.glass)
                 .foregroundStyle(showsAssistant ? Color.accentColor : Color.secondary)
                 .accessibilityValue(showsAssistant ? "Shown" : "Hidden")
+                .popoverTip(AssistantTip(), arrowEdge: .top)
                 .keyboardShortcut("j", modifiers: [.command])
                 .help("Show or hide the assistant (⌘J)")
             }
@@ -420,6 +461,7 @@ struct SessionToolbar: View {
         .padding(.vertical, 8)
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .combine)
+        .popoverTip(ControlsTip(), arrowEdge: .top)
     }
 
     @ViewBuilder
@@ -444,6 +486,9 @@ struct SessionToolbar: View {
             layoutPicker
         } label: {
             Label("Layout", systemImage: "rectangle.3.group")
+        }
+        Button(action: onShowGuide) {
+            Label("Gestures & Shortcuts", systemImage: "questionmark.circle")
         }
     }
 

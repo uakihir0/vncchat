@@ -28,4 +28,6 @@ enum SettingsKey {
     static let aiMaxSteps = "ai.maxSteps"
     static let aiUsePrivateCloud = "ai.usePrivateCloud"
     static let sessionLayout = "session.layout"
+    static let aiMode = "ai.mode"
+    static let keyBarWithHardwareKeyboard = "input.keyBarWithHardwareKeyboard"
 }

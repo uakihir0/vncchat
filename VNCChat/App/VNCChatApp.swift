@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import TipKit
 
 @main
 struct VNCChatApp: App {
@@ -11,6 +12,9 @@ struct VNCChatApp: App {
         } catch {
             fatalError("Could not open the connection store: \(error)")
         }
+        // `-HideTips YES` keeps UI tests and screenshots free of popovers.
+        if UserDefaults.standard.bool(forKey: "HideTips") { Tips.hideAllTipsForTesting() }
+        try? Tips.configure([.displayFrequency(.immediate)])
     }
 
     var body: some Scene {
