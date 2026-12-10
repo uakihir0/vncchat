@@ -72,6 +72,7 @@ struct SessionView: View {
         .onChange(of: usePrivateCloud) { applyAssistantSettings() }
         .onChange(of: confirmActions) { applyAssistantSettings() }
         .onChange(of: maxSteps) { applyAssistantSettings() }
+        .onChange(of: includeScreen) { assistant?.includeScreen = includeScreen }
         .onChange(of: layout) { _, newLayout in
             // Folding a phone back to its compact screen hides the panel instead of covering the desktop.
             if newLayout == .overlay, Platform.isPhone { showsAssistant = false }
@@ -167,6 +168,7 @@ struct SessionView: View {
     private func makeAssistant() {
         guard assistant == nil else { return }
         assistant = AssistantModel(session: model, screen: screenController)
+        assistant?.includeScreen = includeScreen
         applyAssistantSettings()
     }
 
@@ -175,7 +177,6 @@ struct SessionView: View {
         assistant.modelChoice = usePrivateCloud ? .privateCloud : .onDevice
         assistant.confirmEveryAction = confirmActions
         assistant.maxSteps = maxSteps
-        assistant.includeScreen = includeScreen
     }
 
     @ViewBuilder

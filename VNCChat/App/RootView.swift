@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct RootView: View {
+    @MainActor private static var didHandleLaunchArguments = false
+
     @Environment(\.openWindow) private var openWindow
     @State private var presentedSession: SessionRequest?
 
@@ -27,7 +29,8 @@ struct RootView: View {
 
     /// `-OpenSession demo` opens the demo desktop at launch (used by UI tests and screenshots).
     private func openSessionFromLaunchArguments() {
-        guard UserDefaults.standard.string(forKey: "OpenSession") == "demo" else { return }
+        guard !Self.didHandleLaunchArguments, UserDefaults.standard.string(forKey: "OpenSession") == "demo" else { return }
+        Self.didHandleLaunchArguments = true
         #if os(macOS)
         openWindow(value: SessionRequest.demo)
         #else

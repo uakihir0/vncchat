@@ -55,12 +55,13 @@ struct AgentRunCard: View {
                     .font(.callout)
                     .textSelection(.enabled)
             }
-        case .awaitingApproval(let summary, let reason):
-            ApprovalCard(summary: summary, reason: reason) { allowed in
-                assistant.resolveApproval(allowed)
-            }
         default:
-            EmptyView()
+            // Driven by the pending request itself, so the card disappears as soon as it is answered.
+            if assistant.activeRun === run, let pending = assistant.pendingApproval {
+                ApprovalCard(summary: pending.summary, reason: pending.reason) { allowed in
+                    assistant.resolveApproval(allowed)
+                }
+            }
         }
     }
 

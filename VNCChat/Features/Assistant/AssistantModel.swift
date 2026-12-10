@@ -41,6 +41,8 @@ final class AssistantModel {
     private let observer = ScreenObserver()
     private var runner: AgentRunner?
     private var task: Task<Void, Never>?
+    /// Identifies the current Ask request so a cancelled one cannot touch newer state.
+    private var askToken: UUID?
 
     init(session: SessionModel, screen: RemoteScreenController) {
         self.session = session
@@ -62,6 +64,10 @@ final class AssistantModel {
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isBusy, session.isConnected else { return }
+        guard session.client != nil else {
+            messages.append(ChatMessage(role: .notice, text: "Not connected to the remote computer yet."))
+            return
+        }
         draft = ""
         switch mode {
         case .ask: ask(text)
@@ -77,31 +83,44 @@ final class AssistantModel {
 
     private func ask(_ text: String) {
         messages.append(ChatMessage(role: .user, text: text, includedScreen: includeScreen))
-        messages.append(ChatMessage(role: .assistant, text: "", isStreaming: true))
-        let index = messages.count - 1
+        let reply = ChatMessage(role: .assistant, text: "", isStreaming: true)
+        messages.append(reply)
         isBusy = true
         let wantsScreen = includeScreen
+        let token = UUID()
+        askToken = token
         task = Task {
-            defer { isBusy = false }
+            defer {
+                if askToken == token {
+                    askToken = nil
+                    isBusy = false
+                }
+            }
             do {
                 var observation: ScreenObservation?
                 if wantsScreen, let snapshot = await currentSnapshot() {
                     observation = await observer.observe(snapshot)
                 }
                 for try await partial in assistant.respond(to: text, observation: observation) {
-                    messages[index].text = partial
+                    guard askToken == token else { return }
+                    updateMessage(reply.id) { $0.text = partial }
                 }
-                messages[index].isStreaming = false
-            } catch is CancellationError {
-                messages[index].isStreaming = false
+                updateMessage(reply.id) { $0.isStreaming = false }
             } catch {
-                messages[index].isStreaming = false
-                messages[index].isError = true
-                messages[index].text = messages[index].text.isEmpty
-                    ? "I couldn't answer: \(error.localizedDescription)"
-                    : messages[index].text
+                updateMessage(reply.id) { message in
+                    message.isStreaming = false
+                    guard !(error is CancellationError) else { return }
+                    message.isError = true
+                    if message.text.isEmpty { message.text = "I couldn't answer: \(error.localizedDescription)" }
+                }
             }
         }
+    }
+
+    /// Updates a message by id; does nothing if it was cleared meanwhile.
+    private func updateMessage(_ id: UUID, _ change: (inout ChatMessage) -> Void) {
+        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        change(&messages[index])
     }
 
     private func runAgent(goal: String) {
@@ -192,6 +211,7 @@ final class AssistantModel {
     func resolveApproval(_ allowed: Bool) {
         guard let pending = pendingApproval else { return }
         pendingApproval = nil
+        if allowed, let run = activeRun { run.status = .acting }
         pending.continuation.resume(returning: allowed)
     }
 
@@ -202,7 +222,12 @@ final class AssistantModel {
         resolveApproval(false)
         runner?.cancel()
         if runner == nil {
+            // The Ask task clears `isBusy` itself once it has wound down.
             task?.cancel()
+            if let last = messages.last, last.role == .assistant, last.isStreaming {
+                updateMessage(last.id) { $0.isStreaming = false }
+            }
+            askToken = nil
             isBusy = false
         }
         screen.agentHighlight = nil
@@ -224,7 +249,8 @@ final class AssistantModel {
 
     /// Human takeover: any manual input pauses a running agent immediately.
     private func handleHumanInput() {
-        guard let runner, runner.isRunning, !runner.isPaused else { return }
+        // While an approval is pending nothing is sent anyway; keep the question on screen.
+        guard pendingApproval == nil, let runner, runner.isRunning, !runner.isPaused else { return }
         runner.pause(reason: "Paused – you took over. Resume when you're ready.")
     }
 

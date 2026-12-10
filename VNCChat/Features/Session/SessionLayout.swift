@@ -133,9 +133,7 @@ struct SessionSplitView<Screen: View, Assistant: View>: View {
                 .onEnded { _ in dragStartRatio = nil }
         )
         #if os(macOS)
-        .onHover { inside in
-            if inside { (vertical ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).push() } else { NSCursor.pop() }
-        }
+        .pointerStyle(vertical ? .columnResize : .rowResize)
         #endif
         .accessibilityLabel("Resize assistant")
         .accessibilityAdjustableAction { direction in
