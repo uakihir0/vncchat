@@ -145,18 +145,22 @@ struct HomeView: View {
     @ViewBuilder
     private var quickConnectCard: some View {
         if let request = quickConnectRequest, case .address(let host, let port, let username) = request {
-            HStack(spacing: 14) {
+            let label = HStack(spacing: 14) {
                 Image(systemName: "bolt.horizontal")
                     .font(.title3)
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connect to \(request.displayName)")
                         .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     Text("Quick connect without saving")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                Spacer()
+            }
+            let buttons = HStack(spacing: 10) {
                 Button("Save…") {
                     editor = .new(host: port == 5900 ? host : "\(SessionRequest.bracketed(host)):\(port)", username: username)
                 }
@@ -164,6 +168,19 @@ struct HomeView: View {
                 // Return in the search field also connects (see `onSubmit(of: .search)`).
                 Button("Connect") { openSession(request) }
                     .buttonStyle(.glassProminent)
+            }
+            .fixedSize()
+            // One row when it fits, otherwise the buttons go below the address.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    label
+                    Spacer(minLength: 12)
+                    buttons
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    label
+                    buttons.frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .padding(16)
             .glassEffect(.regular, in: .rect(cornerRadius: Theme.cornerRadius))
