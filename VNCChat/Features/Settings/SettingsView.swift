@@ -6,6 +6,11 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.naturalScrolling) private var naturalScrolling = true
     @AppStorage(SettingsKey.showRemoteCursor) private var showRemoteCursor = true
     @AppStorage(SettingsKey.clipboardSync) private var clipboardSync = true
+    @AppStorage(SettingsKey.aiUsePrivateCloud) private var usePrivateCloud = false
+    @AppStorage(SettingsKey.aiConfirmActions) private var confirmActions = false
+    @AppStorage(SettingsKey.aiMaxSteps) private var maxSteps = 20
+    @AppStorage(SettingsKey.aiIncludeScreen) private var includeScreen = true
+    @AppStorage(SettingsKey.sessionLayout) private var layout = SessionLayoutPreference.automatic.rawValue
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -20,6 +25,26 @@ struct SettingsView: View {
                 #endif
                 Toggle("Natural Scrolling", isOn: $naturalScrolling)
                 Toggle("Show Remote Cursor", isOn: $showRemoteCursor)
+            }
+            Section {
+                Picker("Model", selection: $usePrivateCloud) {
+                    Text("On Device").tag(false)
+                    Text("Private Cloud Compute").tag(true)
+                }
+                Toggle("Ask Before Every Action", isOn: $confirmActions)
+                Stepper("Step Limit: \(maxSteps)", value: $maxSteps, in: 5...50, step: 5)
+                Toggle("Attach Screen to Questions", isOn: $includeScreen)
+            } header: {
+                Text("Assistant")
+            } footer: {
+                Text("On-device Apple Intelligence keeps screenshots on this device. Private Cloud Compute uses a larger model on Apple servers that never store your data. Risky actions such as deleting, buying or sending always ask first, and passwords must be typed by you.")
+            }
+            Section("Session") {
+                Picker("Layout", selection: $layout) {
+                    ForEach(SessionLayoutPreference.allCases) { option in
+                        Label(option.title, systemImage: option.symbol).tag(option.rawValue)
+                    }
+                }
             }
             Section {
                 Toggle("Sync Clipboard", isOn: $clipboardSync)
@@ -44,7 +69,7 @@ struct SettingsView: View {
             }
         }
         #else
-        .frame(width: 460, height: 420)
+        .frame(width: 480, height: 640)
         #endif
     }
 }

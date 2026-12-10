@@ -22,5 +22,16 @@ struct RootView: View {
                 SessionContainer(request: request) { presentedSession = nil }
             }
             #endif
+            .onAppear(perform: openSessionFromLaunchArguments)
+    }
+
+    /// `-OpenSession demo` opens the demo desktop at launch (used by UI tests and screenshots).
+    private func openSessionFromLaunchArguments() {
+        guard UserDefaults.standard.string(forKey: "OpenSession") == "demo" else { return }
+        #if os(macOS)
+        openWindow(value: SessionRequest.demo)
+        #else
+        presentedSession = .demo
+        #endif
     }
 }

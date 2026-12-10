@@ -27,4 +27,5 @@ enum SettingsKey {
     static let aiConfirmActions = "ai.confirmActions"
     static let aiMaxSteps = "ai.maxSteps"
     static let aiUsePrivateCloud = "ai.usePrivateCloud"
+    static let sessionLayout = "session.layout"
 }
