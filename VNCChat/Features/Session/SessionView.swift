@@ -118,7 +118,9 @@ struct SessionView: View {
             screen
             statusOverlay
         }
-        .overlay(alignment: .top) {
+        // Controls live in their own safe-area strips: SwiftUI views overlaid on the UIKit
+        // screen view would lose their touches to its gesture recognizers.
+        .safeAreaInset(edge: .top, spacing: 0) {
             if showsControls {
                 SessionToolbar(
                     model: model, screen: screenController,
@@ -126,26 +128,26 @@ struct SessionView: View {
                     onClose: close
                 )
                 .padding(.top, 8)
+                .padding(.bottom, 6)
                 .padding(.horizontal, 12)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .overlay(alignment: .bottom) {
-            if let assistant, assistant.isAgentRunning {
-                AgentActivityPill(assistant: assistant) { showsAssistant = true }
-                    .padding(.bottom, 64)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
+                if let assistant, assistant.isAgentRunning {
+                    AgentActivityPill(assistant: assistant) { showsAssistant = true }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                #if os(iOS)
+                if model.isConnected, !model.viewOnly, showsControls {
+                    KeyBar(model: model, controller: screenController)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                #endif
             }
+            .padding(.vertical, 4)
         }
-        #if os(iOS)
-        .safeAreaInset(edge: .bottom) {
-            if model.isConnected, !model.viewOnly, showsControls {
-                KeyBar(model: model, controller: screenController)
-                    .padding(.bottom, 4)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        #endif
         .animation(.smooth, value: showsControls)
         .animation(.smooth, value: model.phase)
         .animation(.smooth, value: assistant?.isAgentRunning)
@@ -196,7 +198,6 @@ struct SessionView: View {
                 naturalScrolling: naturalScrolling,
                 showsRemoteCursor: showRemoteCursor
             )
-            .ignoresSafeArea(edges: .bottom)
             .accessibilityLabel("Remote screen of \(model.title)")
         }
     }
@@ -296,6 +297,14 @@ struct SessionToolbar: View {
     var onClose: () -> Void
 
     var body: some View {
+        // Wide screens show every control; narrow ones fold the secondary controls into a menu.
+        ViewThatFits(in: .horizontal) {
+            toolbar(compact: false)
+            toolbar(compact: true)
+        }
+    }
+
+    private func toolbar(compact: Bool) -> some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 Button(action: onClose) {
@@ -307,64 +316,57 @@ struct SessionToolbar: View {
                 .buttonBorderShape(.circle)
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .help("Disconnect (⇧⌘W)")
+                .accessibilityLabel("Disconnect")
 
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(model.isConnected ? .green : .orange)
-                        .frame(width: 8, height: 8)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(model.title)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        if model.isConnected {
-                            Text("\(Int(model.framebufferSize.width))×\(Int(model.framebufferSize.height)) · \(Int(model.framesPerSecond)) fps")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .glassEffect(.regular, in: .capsule)
+                statusPill(compact: compact)
 
                 Spacer(minLength: 0)
 
-                HStack(spacing: 4) {
-                    Button { model.viewOnly.toggle() } label: {
-                        Image(systemName: model.viewOnly ? "eye" : "cursorarrow.rays")
+                if compact {
+                    Menu {
+                        secondaryActions
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 22, height: 22)
                     }
-                    .help(model.viewOnly ? "View only – tap to allow control" : "Controlling – tap for view only")
-                    .accessibilityLabel(model.viewOnly ? "View only" : "Control enabled")
-                    Button { screen.resetZoom() } label: {
-                        Image(systemName: "arrow.down.right.and.arrow.up.left")
-                    }
-                    .help("Fit to window")
-                    Button { model.sendLocalClipboard() } label: {
-                        Image(systemName: "doc.on.clipboard")
-                    }
-                    .help("Send clipboard to remote")
-                    Button { model.refresh() } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .help("Refresh screen")
-                }
-                .buttonStyle(.glass)
-                .disabled(!model.isConnected)
-
-                Menu {
-                    Picker("Layout", selection: $layoutPreference) {
-                        ForEach(SessionLayoutPreference.allCases) { option in
-                            Label(option.title, systemImage: option.symbol).tag(option.rawValue)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("More")
+                } else {
+                    HStack(spacing: 4) {
+                        Button { model.viewOnly.toggle() } label: {
+                            Image(systemName: model.viewOnly ? "eye" : "cursorarrow.rays")
                         }
+                        .help(model.viewOnly ? "View only – tap to allow control" : "Controlling – tap for view only")
+                        .accessibilityLabel(model.viewOnly ? "View only" : "Control enabled")
+                        Button { screen.resetZoom() } label: {
+                            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        }
+                        .help("Fit to window")
+                        .accessibilityLabel("Fit to window")
+                        Button { model.sendLocalClipboard() } label: {
+                            Image(systemName: "doc.on.clipboard")
+                        }
+                        .help("Send clipboard to remote")
+                        .accessibilityLabel("Send clipboard")
+                        Button { model.refresh() } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .help("Refresh screen")
+                        .accessibilityLabel("Refresh screen")
                     }
-                } label: {
-                    Image(systemName: (SessionLayoutPreference(rawValue: layoutPreference) ?? .automatic).symbol)
-                        .frame(width: 22, height: 22)
+                    .buttonStyle(.glass)
+                    .disabled(!model.isConnected)
+
+                    Menu {
+                        layoutPicker
+                    } label: {
+                        Image(systemName: (SessionLayoutPreference(rawValue: layoutPreference) ?? .automatic).symbol)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .help("Layout")
+                    .accessibilityLabel("Layout")
                 }
-                .buttonStyle(.glass)
-                .help("Layout")
-                .accessibilityLabel("Layout")
 
                 Button { showsAssistant.toggle() } label: {
                     Label("Assistant", systemImage: "sparkles")
@@ -375,6 +377,61 @@ struct SessionToolbar: View {
                 .tint(showsAssistant ? .accentColor : .gray)
                 .keyboardShortcut("j", modifiers: [.command])
                 .help("Show or hide the assistant (⌘J)")
+            }
+        }
+    }
+
+    private func statusPill(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(model.isConnected ? .green : .orange)
+                .frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                if model.isConnected, !compact {
+                    Text("\(Int(model.framebufferSize.width))×\(Int(model.framebufferSize.height)) · \(Int(model.framesPerSecond)) fps")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            .fixedSize(horizontal: !compact, vertical: true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .capsule)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var secondaryActions: some View {
+        Button { model.viewOnly.toggle() } label: {
+            Label(model.viewOnly ? "Allow Control" : "View Only", systemImage: model.viewOnly ? "cursorarrow.rays" : "eye")
+        }
+        Button { screen.resetZoom() } label: {
+            Label("Fit to Screen", systemImage: "arrow.down.right.and.arrow.up.left")
+        }
+        Button { model.sendLocalClipboard() } label: {
+            Label("Send Clipboard", systemImage: "doc.on.clipboard")
+        }
+        Button { model.refresh() } label: {
+            Label("Refresh Screen", systemImage: "arrow.clockwise")
+        }
+        Divider()
+        Menu {
+            layoutPicker
+        } label: {
+            Label("Layout", systemImage: "rectangle.3.group")
+        }
+    }
+
+    private var layoutPicker: some View {
+        Picker("Layout", selection: $layoutPreference) {
+            ForEach(SessionLayoutPreference.allCases) { option in
+                Label(option.title, systemImage: option.symbol).tag(option.rawValue)
             }
         }
     }
