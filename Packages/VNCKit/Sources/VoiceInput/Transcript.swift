@@ -30,8 +30,10 @@ public struct Transcript: Sendable, Equatable {
     public func merged(into draft: String) -> String {
         let spoken = text
         guard !spoken.isEmpty else { return draft }
-        let base = draft.trimmingCharacters(in: .whitespaces)
-        guard !base.isEmpty else { return spoken }
+        // Keep a trailing line break; drop trailing spaces.
+        var base = draft
+        while let last = base.last, last == " " || last == "\t" { base.removeLast() }
+        guard !base.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return spoken }
         return base + (Self.needsSpace(after: base, before: spoken) ? " " : "") + spoken
     }
 
@@ -45,12 +47,14 @@ public struct Transcript: Sendable, Equatable {
     /// Spaces separate words in Latin scripts but not in Japanese or Chinese.
     static func needsSpace(after a: String, before b: String) -> Bool {
         guard let last = a.unicodeScalars.last, let first = b.unicodeScalars.first else { return false }
-        return !isCJK(last) && !isCJK(first) && !CharacterSet.whitespaces.contains(last)
+        return !isUnspaced(last) && !isUnspaced(first) && !CharacterSet.whitespacesAndNewlines.contains(last)
     }
 
-    private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+    /// Scripts written without spaces between words (CJK, Thai, Lao, Khmer, Myanmar, Tibetan).
+    private static func isUnspaced(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
-        case 0x3000...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF00...0xFFEF: true
+        case 0x3000...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF00...0xFFEF,
+             0x0E00...0x0EFF, 0x0F00...0x0FFF, 0x1000...0x109F, 0x1780...0x17FF: true
         default: false
         }
     }

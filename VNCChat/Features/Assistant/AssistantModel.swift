@@ -76,6 +76,9 @@ final class AssistantModel {
             draft = transcript.merged(into: draftBeforeDictation)
             if UserDefaults.standard.bool(forKey: SettingsKey.voiceAutoSend) { send() }
         }
+        dictation.onFailure = { [weak self] error in
+            self?.messages.append(ChatMessage(role: .notice, text: error.localizedDescription))
+        }
     }
 
     // MARK: Dictation
@@ -99,10 +102,8 @@ final class AssistantModel {
 
     /// Stops dictation and restores the text typed before it.
     func cancelDictation() {
-        Task {
-            await dictation.cancel()
-            draft = draftBeforeDictation
-        }
+        dictation.cancel()
+        draft = draftBeforeDictation
     }
 
     var availability: (isAvailable: Bool, reason: String?) { modelChoice.availability }
@@ -119,7 +120,8 @@ final class AssistantModel {
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isBusy, session.isConnected else { return }
-        if dictation.isActive { Task { await dictation.cancel() } }
+        // Cancel synchronously so no late transcript rewrites the cleared composer.
+        dictation.cancel()
         guard session.client != nil else {
             messages.append(ChatMessage(role: .notice, text: "Not connected to the remote computer yet."))
             return
@@ -328,6 +330,8 @@ final class AssistantModel {
 
     /// Stops whatever the assistant is doing.
     func stop() {
+        // Leaving or losing the session also turns the microphone off.
+        dictation.cancel()
         if runner != nil { stopRequested = true }
         resolveApproval(false)
         runner?.cancel()

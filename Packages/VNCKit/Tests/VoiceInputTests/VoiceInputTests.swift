@@ -28,6 +28,8 @@ import Testing
         #expect(t.merged(into: "") == "with alice@example.com")
         #expect(Transcript().merged(into: "keep") == "keep")
         #expect(Transcript(finalized: "開いて").merged(into: "メモを") == "メモを開いて")
+        #expect(Transcript(finalized: "open notes").merged(into: "Step 1\n") == "Step 1\nopen notes")
+        #expect(Transcript(finalized: "โน้ต").merged(into: "เปิด") == "เปิดโน้ต")
     }
 }
 

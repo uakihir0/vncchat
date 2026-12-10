@@ -214,6 +214,8 @@ struct ChatPanel: View {
                 TextField(placeholder, text: $assistant.draft)
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
+                // Read-only while dictating, so typing can't be overwritten by the transcript.
+                .disabled(assistant.dictation.isActive)
                 .submitLabel(.send)
                 .onSubmit { assistant.send() }
                 .padding(.horizontal, 16)

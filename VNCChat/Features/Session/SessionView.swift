@@ -113,7 +113,7 @@ struct SessionView: View {
     /// below the screen when shown, so nothing shows through or around it.
     private var effectiveLayout: ResolvedSessionLayout {
         #if os(iOS)
-        if layout == .overlay, showsAssistant { return .stacked }
+        if layout == .overlay, showsAssistant, assistant != nil, model.isConnected { return .stacked }
         #endif
         return layout
     }

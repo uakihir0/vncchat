@@ -65,53 +65,82 @@ public final class DictationController {
 
     // MARK: Control
 
+    /// Identifies the current dictation; work from an older one (late results, a start that
+    /// resumes after being stopped) is ignored.
+    private var generation = 0
+    /// Gives up when nothing is said for this long.
+    public var noSpeechTimeout: Duration = .seconds(15)
+    /// Called when dictation fails after it started listening.
+    public var onFailure: ((DictationError) -> Void)?
+
     /// Starts listening with the best supported locale for `preferred`.
     public func start(locale preferred: Locale = .current) async {
         guard state == .idle else { return }
+        generation += 1
+        let session = generation
         lastError = nil
         transcript = Transcript()
         state = .preparing("Getting ready…")
+        /// Whether this start was stopped or replaced while it was waiting.
+        func superseded() -> Bool { generation != session }
         do {
             guard await Self.requestMicrophoneAccess() else { throw DictationError.microphoneDenied }
+            guard !superseded() else { return }
             guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: preferred) else {
                 throw DictationError.unsupportedLanguage(preferred.localizedString(forIdentifier: preferred.identifier) ?? preferred.identifier)
             }
             let transcriber = DictationTranscriber(locale: locale, preset: .progressiveShortDictation)
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                guard !superseded() else { return }
                 state = .preparing("Downloading the speech model…")
                 try await request.downloadAndInstall()
             }
+            guard !superseded() else { return }
             let analyzer = SpeechAnalyzer(modules: [transcriber])
-            self.analyzer = analyzer
             let converter = try await AnalyzerInputConverter.converter(compatibleWith: [transcriber])
+            guard !superseded() else { return }
+            self.analyzer = analyzer
             let (inputs, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
             inputContinuation = continuation
 
             resultsTask = Task { [weak self] in
                 do {
                     for try await result in transcriber.results {
-                        self?.receive(String(result.text.characters), isFinal: result.isFinal)
+                        guard let self, self.generation == session else { return }
+                        self.receive(String(result.text.characters), isFinal: result.isFinal)
                     }
+                } catch is CancellationError {
                 } catch {
-                    self?.fail(.failed(error.localizedDescription))
+                    guard let self, self.generation == session else { return }
+                    self.fail(.failed(error.localizedDescription))
                 }
             }
             try await analyzer.start(inputSequence: inputs)
+            guard !superseded() else {
+                await analyzer.cancelAndFinishNow()
+                return
+            }
             try startAudio(converter: converter, continuation: continuation)
             state = .listening
             lastActivity = .now
-            startSilenceWatch()
-        } catch let error as DictationError {
-            fail(error)
+            listeningSince = .now
+            startSilenceWatch(session: session)
         } catch {
-            fail(.failed(error.localizedDescription))
+            guard !superseded() else { return }
+            fail((error as? DictationError) ?? .failed(error.localizedDescription))
         }
     }
 
     /// Stops listening and returns the final transcript.
     @discardableResult
     public func stop() async -> Transcript {
-        guard state == .listening || isPreparing else { return transcript }
+        if case .preparing = state {
+            // Nothing heard yet: abandon the pending start.
+            cancel()
+            return transcript
+        }
+        guard state == .listening else { return transcript }
+        let session = generation
         state = .finishing
         silenceTask?.cancel()
         stopAudio()
@@ -119,25 +148,25 @@ public final class DictationController {
         inputContinuation = nil
         try? await analyzer?.finalizeAndFinishThroughEndOfInput()
         await resultsTask?.value
+        guard generation == session else { return transcript }
+        generation += 1
         cleanUp()
         return transcript
     }
 
-    /// Stops and discards what was heard.
-    public func cancel() async {
+    /// Stops immediately and discards what was heard. Takes effect synchronously: no callback
+    /// from the cancelled dictation fires afterwards.
+    public func cancel() {
         guard isActive else { return }
+        generation += 1
         silenceTask?.cancel()
         stopAudio()
         inputContinuation?.finish()
         inputContinuation = nil
-        await analyzer?.cancelAndFinishNow()
         resultsTask?.cancel()
+        if let analyzer { Task { await analyzer.cancelAndFinishNow() } }
         transcript = Transcript()
         cleanUp()
-    }
-
-    private var isPreparing: Bool {
-        if case .preparing = state { true } else { false }
     }
 
     private func receive(_ text: String, isFinal: Bool) {
@@ -147,12 +176,16 @@ public final class DictationController {
     }
 
     private func fail(_ error: DictationError) {
+        let wasListening = state == .listening
         lastError = error
+        generation += 1
         silenceTask?.cancel()
         stopAudio()
         inputContinuation?.finish()
         inputContinuation = nil
+        if let analyzer { Task { await analyzer.cancelAndFinishNow() } }
         cleanUp()
+        if wasListening { onFailure?(error) }
     }
 
     private func cleanUp() {
@@ -165,12 +198,21 @@ public final class DictationController {
         #endif
     }
 
-    private func startSilenceWatch() {
+    private var listeningSince = ContinuousClock.now
+
+    private func startSilenceWatch(session: Int) {
         silenceTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
-                guard let self, self.state == .listening else { return }
-                if !self.transcript.isEmpty, ContinuousClock.now - self.lastActivity > self.silenceTimeout {
+                guard let self, self.generation == session, self.state == .listening else { return }
+                let now = ContinuousClock.now
+                if self.transcript.isEmpty {
+                    // Don't keep the microphone open forever when nothing is said.
+                    if now - self.listeningSince > self.noSpeechTimeout {
+                        self.cancel()
+                        return
+                    }
+                } else if now - self.lastActivity > self.silenceTimeout {
                     let final = await self.stop()
                     self.onAutoStop?(final)
                     return
