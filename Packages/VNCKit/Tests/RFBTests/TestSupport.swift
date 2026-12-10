@@ -11,12 +11,15 @@ struct DemoHarness {
 
     static func connect(
         password: String? = nil,
+        security: DemoSecurity? = nil,
         credentials: RFBCredentials = .init(),
         protocolVersion: String = "RFB 003.008\n",
         encodings: [RFBEncoding] = RFBClient.defaultEncodings
     ) async throws -> DemoHarness {
         let (clientTransport, serverTransport) = MemoryTransport.pair()
-        let session = RFBServerSession(transport: serverTransport, password: password, protocolVersion: protocolVersion)
+        let session = RFBServerSession(
+            transport: serverTransport, password: password, security: security, protocolVersion: protocolVersion
+        )
         Task { try? await session.run() }
         let client = RFBClient(
             transport: clientTransport,
@@ -67,8 +70,9 @@ struct DemoHarness {
     func waitUntilInSync(timeout: Duration = .seconds(5)) async throws {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
-            let serverPixels = await session.desktopPixels()
-            let clientPixels = await client.framebuffer.pixels
+            // Compare colour only: the padding byte is not transmitted by every encoding.
+            let serverPixels = await session.desktopPixels().map { $0 & 0x00FF_FFFF }
+            let clientPixels = await client.framebuffer.pixels.map { $0 & 0x00FF_FFFF }
             if serverPixels == clientPixels { return }
             try await Task.sleep(for: .milliseconds(20))
         }

@@ -33,14 +33,27 @@ public actor RFBClient {
     }
 
     /// Encodings implemented by the decoder, in default preference order.
-    public static let supportedEncodings: [RFBEncoding] = [.copyRect, .raw]
+    public static let supportedEncodings: [RFBEncoding] = [.copyRect, .tight, .zrle, .hextile, .zlib, .rre, .raw]
 
     /// Pseudo-encodings implemented by the client.
     public static let supportedPseudoEncodings: [RFBEncoding] = [
         .desktopSize, .extendedDesktopSize, .lastRect, .cursor,
     ]
 
-    public static let defaultEncodings: [RFBEncoding] = supportedEncodings + supportedPseudoEncodings
+    /// Lossless by default: pixel-exact text matters for reading and for on-device OCR.
+    public static let defaultEncodings: [RFBEncoding] = encodings(for: .lossless)
+
+    /// Encoding lists tuned for different network conditions.
+    public static func encodings(for quality: StreamQuality) -> [RFBEncoding] {
+        switch quality {
+        case .lossless:
+            return supportedEncodings.filter { $0 != .tight } + supportedPseudoEncodings + [.compressionLevel(6)]
+        case .balanced:
+            return supportedEncodings + supportedPseudoEncodings + [.jpegQuality(8), .compressionLevel(6)]
+        case .lowBandwidth:
+            return supportedEncodings + supportedPseudoEncodings + [.jpegQuality(3), .compressionLevel(9)]
+        }
+    }
 
     enum State { case idle, connecting, running, closed }
 
@@ -67,6 +80,11 @@ public actor RFBClient {
     private var readTask: Task<Void, Never>?
     private var inputTask: Task<Void, Never>?
     var negotiatedMinorVersion = 8
+
+    // Persistent decompression streams.
+    var zrleInflater: ZlibInflater?
+    var zlibInflater: ZlibInflater?
+    var tightInflaters: [ZlibInflater?] = [nil, nil, nil, nil]
 
     public private(set) var serverInfo: ServerInfo?
 
@@ -224,6 +242,10 @@ public actor RFBClient {
             if security == .vncAuthentication, configuration.credentials.password.isEmpty {
                 throw RFBError.authenticationRequired
             }
+            if security == .appleRemoteDesktop,
+               configuration.credentials.username.isEmpty || configuration.credentials.password.isEmpty {
+                throw RFBError.authenticationRequired
+            }
             return security
         }
         let count = Int(try await readU8())
@@ -252,7 +274,7 @@ public actor RFBClient {
         throw RFBError.noSupportedSecurityType(offered)
     }
 
-    static let supportedSecurityTypes: Set<SecurityType> = [.none, .vncAuthentication]
+    static let supportedSecurityTypes: Set<SecurityType> = [.none, .vncAuthentication, .appleRemoteDesktop]
 
     private func authenticate(using type: SecurityType) async throws {
         switch type {
@@ -263,7 +285,22 @@ public actor RFBClient {
             let response = try VNCAuthentication.response(challenge: challenge, password: configuration.credentials.password)
             try await transport.send(Data(response))
             try await readSecurityResult()
-        case .appleRemoteDesktop, .invalid:
+        case .appleRemoteDesktop:
+            let generator = try await readBytes(2)
+            let keyLength = Int(try await readU16())
+            guard keyLength > 0, keyLength <= AppleRemoteDesktopAuthentication.maximumKeyLength else {
+                throw RFBError.protocolViolation("invalid ARD key length")
+            }
+            let prime = try await readBytes(keyLength)
+            let serverKey = try await readBytes(keyLength)
+            let response = try AppleRemoteDesktopAuthentication.response(
+                to: .init(generator: generator, prime: prime, serverPublicKey: serverKey),
+                username: configuration.credentials.username,
+                password: configuration.credentials.password
+            )
+            try await transport.send(Data(response.encryptedCredentials + response.clientPublicKey))
+            try await readSecurityResult()
+        case .invalid:
             throw RFBError.noSupportedSecurityType([type.rawValue])
         }
     }
@@ -349,7 +386,17 @@ public actor RFBClient {
     private func decode(_ rect: RFBRect, encoding: RFBEncoding) async throws {
         switch encoding {
         case .raw:
-            try await decodeRaw(rect)
+            try await decodeRawPixels(rect)
+        case .zrle:
+            try await decodeZRLE(rect)
+        case .tight:
+            try await decodeTight(rect)
+        case .hextile:
+            try await decodeHextile(rect)
+        case .zlib:
+            try await decodeZlib(rect)
+        case .rre:
+            try await decodeRRE(rect)
         case .copyRect:
             let sourceX = Int(try await readU16())
             let sourceY = Int(try await readU16())
@@ -357,16 +404,6 @@ public actor RFBClient {
         default:
             throw RFBError.unsupportedEncoding(encoding.rawValue)
         }
-    }
-
-    private func decodeRaw(_ rect: RFBRect) async throws {
-        let length = rect.area * 4
-        try await fill(length)
-        let start = cursor
-        buffer.withUnsafeBytes { raw in
-            framebuffer.write(rect, bgrx: UnsafeRawBufferPointer(rebasing: raw[start..<(start + length)]))
-        }
-        cursor += length
     }
 
     /// Largest framebuffer the client accepts (protects against hostile servers).
