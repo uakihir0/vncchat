@@ -23,6 +23,7 @@ final class AssistantModel {
 
     /// A finished run, shown briefly over the screen when the panel is hidden.
     struct Outcome: Equatable {
+        let id = UUID()
         let message: String
         let succeeded: Bool
     }
@@ -33,7 +34,9 @@ final class AssistantModel {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: SettingsKey.aiMode) }
     }
     /// The agent's open question, answered by the next message in Agent mode.
-    private(set) var pendingQuestion: (goal: String, question: String)?
+    private(set) var pendingQuestion: (runID: UUID, goal: String, question: String)?
+    /// Set when the user (or teardown) stops a run, so it isn't reported as a failure.
+    private var stopRequested = false
     private(set) var recentOutcome: Outcome?
     var draft = ""
     var includeScreen = true
@@ -86,8 +89,10 @@ final class AssistantModel {
             if let pending = pendingQuestion {
                 // Continue the same task with the user's answer.
                 pendingQuestion = nil
+                let previous = messages.compactMap(\.run).first { $0.id == pending.runID }?.context
+                let answer = "Earlier you asked the user: \(pending.question)\nThe user answered: \(text)"
                 runAgent(goal: pending.goal, display: text,
-                         context: "Earlier you asked the user: \(pending.question)\nThe user answered: \(text)")
+                         context: [previous, answer].compactMap { $0 }.joined(separator: "\n"))
             } else {
                 runAgent(goal: text)
             }
@@ -98,7 +103,7 @@ final class AssistantModel {
     func retry(_ run: AgentRunState) {
         guard !isBusy, session.isConnected else { return }
         pendingQuestion = nil
-        runAgent(goal: run.goal)
+        runAgent(goal: run.goal, context: run.context)
     }
 
     func send(suggestion: String, mode: Mode) {
@@ -152,8 +157,9 @@ final class AssistantModel {
     private func runAgent(goal: String, display: String? = nil, context: String? = nil) {
         guard let client = session.client else { return }
         messages.append(ChatMessage(role: .user, text: display ?? goal))
-        let run = AgentRunState(goal: goal)
+        let run = AgentRunState(goal: goal, context: context)
         let fullGoal = context.map { "\(goal)\n\($0)" } ?? goal
+        stopRequested = false
         messages.append(ChatMessage(role: .agent, text: "", run: run))
         activeRun = run
         isBusy = true
@@ -231,12 +237,17 @@ final class AssistantModel {
     }
 
     private func finish(_ run: AgentRunState, with outcome: AgentRunner.Outcome) {
+        // A run the user stopped (or that ended with the session) is not a failure worth a buzz.
+        if case .stopped = outcome, stopRequested {
+            stopRequested = false
+            return
+        }
         switch outcome {
         case .completed(let message):
             Platform.notify(.success)
             show(Outcome(message: message.isEmpty ? "Done" : message, succeeded: true))
         case .needsInput(let question):
-            pendingQuestion = (run.goal, question)
+            pendingQuestion = (run.id, run.goal, question)
             Platform.notify(.warning)
             show(Outcome(message: question, succeeded: false))
         case .stopped(let reason), .failed(let reason):
@@ -275,6 +286,7 @@ final class AssistantModel {
 
     /// Stops whatever the assistant is doing.
     func stop() {
+        if runner != nil { stopRequested = true }
         resolveApproval(false)
         runner?.cancel()
         if runner == nil {

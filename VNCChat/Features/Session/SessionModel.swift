@@ -193,12 +193,15 @@ final class SessionModel {
         phase = .connected
         tasks.append(Task { [weak self] in
             for await frame in client.frames {
-                self?.didReceive(frame)
+                guard let self, client === self.client else { return }
+                self.didReceive(frame)
             }
         })
         tasks.append(Task { [weak self] in
             for await event in client.events {
-                self?.handle(event)
+                // Late events from a replaced client must not touch the current one.
+                guard let self, client === self.client else { return }
+                self.handle(event)
             }
         })
         tasks.append(Task { [weak self] in
@@ -257,6 +260,9 @@ final class SessionModel {
             if clipboardSyncEnabled { Platform.pasteboardString = text }
         case .disconnected(let error):
             client = nil
+            // Stop the old client's frame, event and fps tasks before anything new starts.
+            tasks.forEach { $0.cancel() }
+            tasks.removeAll()
             if let error, phase == .connected, !connection.isDemo {
                 // Networks blip (Wi-Fi hand-over, sleep): try again before giving up.
                 scheduleReconnect(after: error)

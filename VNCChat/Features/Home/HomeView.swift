@@ -129,6 +129,8 @@ struct HomeView: View {
     /// A host typed into the search field, offered as a one-tap connection.
     private var quickConnectRequest: SessionRequest? {
         let text = searchText.trimmingCharacters(in: .whitespaces)
+        // Saved connections win: only offer an address when nothing matches.
+        guard visibleProfiles.isEmpty else { return nil }
         guard !text.isEmpty, !text.contains(" "),
               text.contains(".") || text.contains(":") || text.lowercased() == "localhost" else { return nil }
         let link = text.lowercased().hasPrefix("vnc://") ? text : "vnc://\(text)"
@@ -142,7 +144,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private var quickConnectCard: some View {
-        if let request = quickConnectRequest, case .address(let host, let port, _) = request {
+        if let request = quickConnectRequest, case .address(let host, let port, let username) = request {
             HStack(spacing: 14) {
                 Image(systemName: "bolt.horizontal")
                     .font(.title3)
@@ -156,12 +158,12 @@ struct HomeView: View {
                 }
                 Spacer()
                 Button("Save…") {
-                    editor = .new(host: port == 5900 ? host : "\(SessionRequest.bracketed(host)):\(port)")
+                    editor = .new(host: port == 5900 ? host : "\(SessionRequest.bracketed(host)):\(port)", username: username)
                 }
                 .buttonStyle(.glass)
+                // Return in the search field also connects (see `onSubmit(of: .search)`).
                 Button("Connect") { openSession(request) }
                     .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
             }
             .padding(16)
             .glassEffect(.regular, in: .rect(cornerRadius: Theme.cornerRadius))

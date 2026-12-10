@@ -17,10 +17,16 @@ struct ControlsTip: Tip {
     var image: Image? { Image(systemName: "hand.tap") }
 }
 
-/// Points out the assistant once the user knows the basics.
+/// Points out the assistant once the user knows the basics (ordered after `ControlsTip`).
 struct AssistantTip: Tip {
     var title: Text { Text("Let the assistant help") }
-    var message: Text? { Text("Ask about what's on screen, or have the agent click and type for you. Touch the screen any time to take over.") }
+    var message: Text? {
+        #if os(iOS)
+        Text("Ask about what's on screen, or have the agent click and type for you. Touch the screen any time to take over.")
+        #else
+        Text("Ask about what's on screen, or have the agent click and type for you. Click or type any time to take over.")
+        #endif
+    }
     var image: Image? { Image(systemName: "sparkles") }
 }
 
@@ -109,10 +115,13 @@ struct GestureGuideView: View {
 @MainActor
 @Observable
 final class HardwareKeyboardMonitor {
+    /// One app-wide instance, so observers are registered exactly once.
+    static let shared = HardwareKeyboardMonitor()
+
     private(set) var isConnected = false
     private var observers: [NSObjectProtocol] = []
 
-    init() {
+    private init() {
         #if os(iOS)
         isConnected = GCKeyboard.coalesced != nil
         for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {

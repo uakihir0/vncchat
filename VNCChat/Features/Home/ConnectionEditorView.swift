@@ -5,12 +5,12 @@ import SwiftUI
 /// Creates or edits a saved connection.
 struct ConnectionEditorView: View {
     enum Mode: Identifiable {
-        case new(host: String = "", name: String = "", bonjourName: String? = nil, bonjourDomain: String? = nil)
+        case new(host: String = "", name: String = "", bonjourName: String? = nil, bonjourDomain: String? = nil, username: String = "")
         case edit(ConnectionProfile)
 
         var id: String {
             switch self {
-            case .new(let host, let name, let bonjour, _): "new-\(host)-\(name)-\(bonjour ?? "")"
+            case .new(let host, let name, let bonjour, _, _): "new-\(host)-\(name)-\(bonjour ?? "")"
             case .edit(let profile): profile.id.uuidString
             }
         }
@@ -139,8 +139,9 @@ struct ConnectionEditorView: View {
 
     private func load() {
         switch mode {
-        case .new(let host, let name, let bonjour, let domain):
+        case .new(let host, let name, let bonjour, let domain, let user):
             self.host = host
+            self.username = user
             self.name = name
             self.bonjourName = bonjour
             self.bonjourDomain = domain

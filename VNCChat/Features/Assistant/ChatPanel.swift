@@ -143,18 +143,13 @@ struct ChatPanel: View {
                     .help(assistant.includeScreen ? "The current screen is attached" : "The screen is not attached")
                     .accessibilityLabel(assistant.includeScreen ? "Screen attached" : "Screen not attached")
                 }
-                TextField(placeholder, text: $assistant.draft, axis: .vertical)
-                .lineLimit(1...5)
+                // Single line on purpose: Return then commits IME composition (Japanese, Chinese…)
+                // before it submits, so half-converted text is never sent.
+                TextField(placeholder, text: $assistant.draft)
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
                 .submitLabel(.send)
                 .onSubmit { assistant.send() }
-                // Return sends; Shift-Return adds a new line.
-                .onKeyPress(.return, phases: .down) { press in
-                    guard !press.modifiers.contains(.shift) else { return .ignored }
-                    assistant.send()
-                    return .handled
-                }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
                 .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))

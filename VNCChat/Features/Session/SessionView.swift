@@ -28,7 +28,7 @@ struct SessionView: View {
     @State private var isHalfFolded = false
     @State private var didApplyInitialLayout = false
     @State private var showsGestureGuide = false
-    @State private var hardwareKeyboard = HardwareKeyboardMonitor()
+    private let hardwareKeyboard = HardwareKeyboardMonitor.shared
     @AppStorage(SettingsKey.keyBarWithHardwareKeyboard) private var keyBarWithHardwareKeyboard = false
 
     var body: some View {
@@ -343,6 +343,12 @@ struct SessionToolbar: View {
     var onShowGuide: () -> Void = {}
     var onClose: () -> Void
 
+    /// Shows the controls tip first, then the assistant tip.
+    @State private var tips = TipGroup(.ordered) {
+        ControlsTip()
+        AssistantTip()
+    }
+
     var body: some View {
         // Wide screens show every control; narrow ones fold the secondary controls into a menu.
         ViewThatFits(in: .horizontal) {
@@ -431,7 +437,7 @@ struct SessionToolbar: View {
                 .buttonStyle(.glass)
                 .foregroundStyle(showsAssistant ? Color.accentColor : Color.secondary)
                 .accessibilityValue(showsAssistant ? "Shown" : "Hidden")
-                .popoverTip(AssistantTip(), arrowEdge: .top)
+                .popoverTip(tips.currentTip as? AssistantTip, arrowEdge: .top)
                 .keyboardShortcut("j", modifiers: [.command])
                 .help("Show or hide the assistant (⌘J)")
             }
@@ -461,7 +467,7 @@ struct SessionToolbar: View {
         .padding(.vertical, 8)
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .combine)
-        .popoverTip(ControlsTip(), arrowEdge: .top)
+        .popoverTip(tips.currentTip as? ControlsTip, arrowEdge: .top)
     }
 
     @ViewBuilder

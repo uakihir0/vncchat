@@ -71,7 +71,7 @@ struct AgentRunCard: View {
     private var finishedActions: some View {
         switch run.status {
         case .needsInput:
-            if assistant.pendingQuestion?.goal == run.goal {
+            if assistant.pendingQuestion?.runID == run.id {
                 Label("Reply below to continue", systemImage: "arrowshape.turn.up.left")
                     .font(.caption)
                     .foregroundStyle(.secondary)
