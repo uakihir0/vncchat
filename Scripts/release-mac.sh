@@ -4,7 +4,7 @@
 #   Scripts/release-mac.sh 0.1.0            # build, package and create release v0.1.0
 #   Scripts/release-mac.sh 0.1.0 --dry-run  # build and package only (output in build/release)
 #
-# Signing (settings come from the git-ignored Config/release.local.env or the environment):
+# Signing (settings come from the git-ignored local/release.env or the environment):
 #   TEAM_ID + ASC_KEY_PATH/ASC_KEY_ID/ASC_ISSUER_ID  archive and export with a Developer ID through
 #                                                   Xcode (the certificate is created if needed)
 #   DEVELOPER_ID="Developer ID Application: …"      sign an existing identity with codesign
@@ -25,6 +25,12 @@ mkdir -p "$OUT"
 
 # Personal signing settings stay in the git-ignored local/ folder (see Config/release.local.env.example).
 LOCAL="$ROOT/local"
+for old in Config/release.local.env Config/Signing.local.xcconfig; do
+  if [ -f "$old" ]; then
+    echo "error: $old is no longer read; move it into local/ (release.env / Signing.xcconfig)" >&2
+    exit 1
+  fi
+done
 if [ -f "$LOCAL/release.env" ]; then
   # shellcheck disable=SC1091
   . "$LOCAL/release.env"
@@ -35,16 +41,18 @@ COMMON_SETTINGS="MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=$(git rev-li
 if [ -n "${TEAM_ID:-}" ]; then
   # Developer ID through Xcode, using the account in Xcode → Settings → Accounts (cloud-managed
   # certificate) or, if configured, an App Store Connect API key with the Admin role.
-  AUTH="-allowProvisioningUpdates"
+  # Authentication flags as positional parameters, so paths with spaces stay intact.
+  set -- -allowProvisioningUpdates
   if [ -n "${ASC_KEY_PATH:-}" ]; then
-    AUTH="$AUTH -authenticationKeyPath $ASC_KEY_PATH -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+    set -- "$@" -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" \
+      -authenticationKeyIssuerID "$ASC_ISSUER_ID"
   fi
   echo "==> Archiving $APP_NAME $VERSION (Release, Apple silicon)"
   rm -rf "${OUT:?}/$APP_NAME.xcarchive" "${OUT:?}/export"
   # shellcheck disable=SC2086
   xcodebuild archive -project VNCChat.xcodeproj -scheme VNCChat -configuration Release \
     -destination 'generic/platform=macOS' -derivedDataPath "$OUT/DerivedData" \
-    -archivePath "$OUT/$APP_NAME.xcarchive" DEVELOPMENT_TEAM="$TEAM_ID" $COMMON_SETTINGS $AUTH -quiet
+    -archivePath "$OUT/$APP_NAME.xcarchive" DEVELOPMENT_TEAM="$TEAM_ID" $COMMON_SETTINGS "$@" -quiet
   mkdir -p "$LOCAL"
   cat > "$LOCAL/ExportOptions.plist" <<PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -61,7 +69,7 @@ PLIST_EOF
   echo "==> Exporting with a Developer ID"
   # shellcheck disable=SC2086
   xcodebuild -exportArchive -archivePath "$OUT/$APP_NAME.xcarchive" -exportPath "$OUT/export" \
-    -exportOptionsPlist "$LOCAL/ExportOptions.plist" $AUTH -quiet
+    -exportOptionsPlist "$LOCAL/ExportOptions.plist" "$@" -quiet
   APP="$OUT/export/$APP_NAME.app"
   DEVELOPER_ID="$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)$/\1/p' | head -1)"
   [ -n "$DEVELOPER_ID" ] || { echo "error: export is not signed with a Developer ID" >&2; exit 1; }
