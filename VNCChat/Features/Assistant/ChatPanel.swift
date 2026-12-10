@@ -1,5 +1,6 @@
 import ScreenAgent
 import SwiftUI
+import VoiceInput
 
 /// The AI assistant panel: conversation, agent timelines and the composer.
 struct ChatPanel: View {
@@ -113,7 +114,9 @@ struct ChatPanel: View {
                     : [("Open the Notes app", .agent), ("Fill in this form with my details", .agent), ("Close the frontmost window", .agent)]
             FlowLayout(spacing: 8) {
                 ForEach(items, id: \.0) { item in
-                    Button(item.0) { assistant.send(suggestion: item.0, mode: item.1) }
+                    Button { assistant.send(suggestion: item.0, mode: item.1) } label: {
+                        Text(item.0).multilineTextAlignment(.leading)
+                    }
                         .buttonStyle(.glass)
                         .font(.callout)
                         .disabled(!assistant.session.isConnected)
@@ -130,7 +133,70 @@ struct ChatPanel: View {
         return assistant.mode == .ask ? "Ask about the screen…" : "Describe a task…"
     }
 
+    @ViewBuilder
+    private var dictationStatus: some View {
+        let dictation = assistant.dictation
+        switch dictation.state {
+        case .idle, .finishing:
+            EmptyView()
+        case .preparing(let message):
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(message).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 18)
+        case .listening:
+            HStack(spacing: 10) {
+                LevelMeter(level: dictation.level)
+                Text(dictation.transcript.isEmpty ? "Listening… speak now" : "Listening…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel") { assistant.cancelDictation() }
+                    .font(.caption)
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut(.escape, modifiers: [])
+            }
+            .padding(.horizontal, 18)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Listening")
+        }
+    }
+
+    private var micButton: some View {
+        let dictation = assistant.dictation
+        return Button { assistant.toggleDictation() } label: {
+            Group {
+                switch dictation.state {
+                case .preparing, .finishing:
+                    ProgressView().controlSize(.small)
+                case .listening:
+                    Image(systemName: "stop.fill")
+                        .foregroundStyle(Color.accentColor)
+                        .symbolEffect(.pulse, options: .repeating)
+                case .idle:
+                    Image(systemName: "mic")
+                }
+            }
+            .frame(width: 22, height: 22)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .disabled(!assistant.session.isConnected || assistant.isBusy)
+        .keyboardShortcut("d", modifiers: [.command, .shift])
+        .help("Dictate (⇧⌘D)")
+        .accessibilityLabel(dictation.isActive ? "Stop dictation" : "Dictate")
+    }
+
     private var composer: some View {
+        VStack(spacing: 6) {
+            dictationStatus
+            composerRow
+        }
+        .animation(.smooth, value: assistant.dictation.state)
+    }
+
+    private var composerRow: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(alignment: .bottom, spacing: 10) {
                 if assistant.mode == .ask {
@@ -153,6 +219,7 @@ struct ChatPanel: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
                 .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                micButton
                 if assistant.isBusy {
                     Button { assistant.stop() } label: {
                         Image(systemName: "stop.fill").frame(width: 22, height: 22)
@@ -230,15 +297,22 @@ private struct MessageView: View {
     }
 }
 
-/// Wrapping horizontal layout for suggestion chips.
+/// Wrapping horizontal layout for suggestion chips. Chips wider than the row are limited to it.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+
+    private func sizes(_ subviews: Subviews, maxWidth: CGFloat) -> [CGSize] {
+        subviews.map { subview in
+            let natural = subview.sizeThatFits(.unspecified)
+            guard natural.width > maxWidth else { return natural }
+            return subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+        }
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+        for size in sizes(subviews, maxWidth: width) {
             if x > 0, x + size.width > width {
                 x = 0
                 y += rowHeight + spacing
@@ -248,13 +322,12 @@ struct FlowLayout: Layout {
             maxX = max(maxX, x - spacing)
             rowHeight = max(rowHeight, size.height)
         }
-        return CGSize(width: maxX, height: y + rowHeight)
+        return CGSize(width: min(maxX, width), height: y + rowHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+        for (subview, size) in zip(subviews, sizes(subviews, maxWidth: bounds.width)) {
             if x > bounds.minX, x + size.width > bounds.maxX {
                 x = bounds.minX
                 y += rowHeight + spacing
@@ -264,5 +337,24 @@ struct FlowLayout: Layout {
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
         }
+    }
+}
+
+/// Five bars that follow the microphone level.
+private struct LevelMeter: View {
+    let level: Float
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 2) {
+            ForEach(0..<5, id: \.self) { index in
+                let weight: [Double] = [0.5, 0.8, 1, 0.8, 0.5]
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 3, height: 4 + 14 * CGFloat(Double(level) * weight[index]))
+            }
+        }
+        .frame(height: 18)
+        .animation(.easeOut(duration: 0.1), value: level)
+        .accessibilityHidden(true)
     }
 }

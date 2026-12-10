@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// How touches on the remote screen are interpreted on iOS.
 enum TouchInputMode: String, CaseIterable, Identifiable {
@@ -30,4 +31,30 @@ enum SettingsKey {
     static let sessionLayout = "session.layout"
     static let aiMode = "ai.mode"
     static let keyBarWithHardwareKeyboard = "input.keyBarWithHardwareKeyboard"
+    static let voiceAutoSend = "voice.autoSend"
+    /// Empty = follow the system language.
+    static let voiceLocale = "voice.locale"
+    static let appearance = "app.appearance"
+}
+
+/// App-wide light / dark preference.
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
 }
