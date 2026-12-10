@@ -87,6 +87,11 @@ public actor RFBClient {
     var tightInflaters: [ZlibInflater?] = [nil, nil, nil, nil]
 
     public private(set) var serverInfo: ServerInfo?
+    /// Incremented whenever the remote desktop size changes.
+    public private(set) var displayRevision = 0
+
+    /// Sequence number of the latest decoded frame.
+    public var latestFrameSequence: Int { frameSequence }
 
     public init(transport: any RFBTransport, configuration: Configuration = .init()) {
         self.transport = transport
@@ -457,6 +462,7 @@ public actor RFBClient {
             throw RFBError.protocolViolation("unsupported desktop size \(width)x\(height)")
         }
         framebuffer.resize(width: width, height: height)
+        displayRevision += 1
         serverInfo?.width = width
         serverInfo?.height = height
         dirtyRects = [framebuffer.bounds]
