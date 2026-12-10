@@ -178,10 +178,8 @@ struct ChatPanel: View {
                     Image(systemName: "mic")
                 }
             }
-            .frame(width: 22, height: 22)
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
+        .buttonStyle(ComposerButtonStyle(enabled: assistant.session.isConnected && !assistant.isBusy))
         .disabled(!assistant.session.isConnected || assistant.isBusy)
         .keyboardShortcut("d", modifiers: [.command, .shift])
         .help("Dictate (⇧⌘D)")
@@ -198,14 +196,13 @@ struct ChatPanel: View {
 
     private var composerRow: some View {
         GlassEffectContainer(spacing: 10) {
-            HStack(alignment: .bottom, spacing: 10) {
+            // Every control in the row shares one height (`ComposerButtonStyle.size`).
+            HStack(alignment: .center, spacing: 8) {
                 if assistant.mode == .ask {
                     Button { assistant.includeScreen.toggle() } label: {
                         Image(systemName: assistant.includeScreen ? "eye.fill" : "eye.slash")
-                            .frame(width: 22, height: 22)
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                    .buttonStyle(ComposerButtonStyle())
                     .help(assistant.includeScreen ? "The current screen is attached" : "The screen is not attached")
                     .accessibilityLabel(assistant.includeScreen ? "Screen attached" : "Screen not attached")
                 }
@@ -219,23 +216,20 @@ struct ChatPanel: View {
                 .submitLabel(.send)
                 .onSubmit { assistant.send() }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                .frame(height: ComposerButtonStyle.size)
+                .glassEffect(.regular.interactive(), in: .capsule)
                 micButton
                 if assistant.isBusy {
                     Button { assistant.stop() } label: {
-                        Image(systemName: "stop.fill").frame(width: 22, height: 22)
+                        Image(systemName: "stop.fill").foregroundStyle(.red)
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .foregroundStyle(.red)
+                    .buttonStyle(ComposerButtonStyle())
                     .accessibilityLabel("Stop")
                 } else {
                     Button { assistant.send() } label: {
-                        Image(systemName: "arrow.up").font(.body.weight(.bold)).frame(width: 22, height: 22)
+                        Image(systemName: "arrow.up")
                     }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.circle)
+                    .buttonStyle(ComposerButtonStyle(prominent: true, enabled: assistant.canSend))
                     .disabled(!assistant.canSend)
                     .keyboardShortcut(.return, modifiers: [.command])
                     .accessibilityLabel("Send")
@@ -358,5 +352,44 @@ private struct LevelMeter: View {
         .frame(height: 18)
         .animation(.easeOut(duration: 0.1), value: level)
         .accessibilityHidden(true)
+    }
+}
+
+/// Round composer control whose height matches the text field exactly.
+struct ComposerButtonStyle: ButtonStyle {
+    /// Height of every control in the composer row.
+    static let size: CGFloat = 40
+    var prominent = false
+    /// Passed explicitly as well: on macOS the style doesn't always see `.disabled`.
+    var enabled = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        ComposerButton(configuration: configuration, prominent: prominent, enabled: enabled)
+    }
+
+    private struct ComposerButton: View {
+        let configuration: ButtonStyleConfiguration
+        let prominent: Bool
+        let enabled: Bool
+        @Environment(\.isEnabled) private var environmentEnabled
+        private var isEnabled: Bool { enabled && environmentEnabled }
+
+        var body: some View {
+            // Dim the glyph and fill themselves: glass ignores an outer opacity.
+            configuration.label
+                .font(.body.weight(prominent ? .semibold : .regular))
+                .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .opacity(isEnabled ? 1 : 0.35)
+                .frame(width: ComposerButtonStyle.size, height: ComposerButtonStyle.size)
+                .background {
+                    if prominent {
+                        Circle().fill(isEnabled ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary))
+                    }
+                }
+                .glassEffect(.regular.interactive(isEnabled), in: .circle)
+                .contentShape(.circle)
+                .scaleEffect(configuration.isPressed ? 0.94 : 1)
+                .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+        }
     }
 }
