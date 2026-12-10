@@ -1,10 +1,53 @@
+import SwiftData
 import SwiftUI
 
 @main
 struct VNCChatApp: App {
+    let container: ModelContainer
+
+    init() {
+        do {
+            container = try ModelContainer(for: ConnectionProfile.self)
+        } catch {
+            fatalError("Could not open the connection store: \(error)")
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
+        }
+        .modelContainer(container)
+        #if os(macOS)
+        .defaultSize(width: 1100, height: 720)
+        #endif
+
+        WindowGroup("Session", id: "session", for: SessionRequest.self) { $request in
+            if let request {
+                SessionWindow(request: request)
+            }
+        }
+        .modelContainer(container)
+        #if os(macOS)
+        .defaultSize(width: 1280, height: 820)
+        #endif
+
+        #if os(macOS)
+        Settings {
+            SettingsView()
+        }
+        #endif
+    }
+}
+
+/// A session hosted in its own window (macOS, and iPad when requested).
+struct SessionWindow: View {
+    let request: SessionRequest
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View {
+        SessionContainer(request: request) {
+            dismissWindow()
         }
     }
 }

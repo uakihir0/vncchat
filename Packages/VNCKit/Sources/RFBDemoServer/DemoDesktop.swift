@@ -265,9 +265,9 @@ public final class DemoDesktop: @unchecked Sendable {
         drawField(emailField, text: email, placeholder: "name@example.com", focused: focusedField == .email)
 
         // Checkbox.
-        roundedRect(checkbox, radius: 5, fill: subscribed ? color(0.16, 0.47, 0.96) : .white, stroke: color(0.6, 0.6, 0.65))
+        roundedRect(checkbox, radius: 5, fill: subscribed ? color(0.16, 0.47, 0.96) : color(1, 1, 1), stroke: color(0.6, 0.6, 0.65))
         if subscribed {
-            ctx.setStrokeColor(.white)
+            ctx.setStrokeColor(color(1, 1, 1))
             ctx.setLineWidth(3)
             ctx.move(to: CGPoint(x: checkbox.minX + 5, y: checkbox.midY))
             ctx.addLine(to: CGPoint(x: checkbox.minX + 10, y: checkbox.maxY - 6))
@@ -280,7 +280,7 @@ public final class DemoDesktop: @unchecked Sendable {
         roundedRect(cancelButton, radius: 10, fill: color(0.9, 0.9, 0.92))
         drawCentered("Cancel", in: cancelButton, size: 16, color: color(0.15, 0.15, 0.2))
         roundedRect(createButton, radius: 10, fill: color(0.16, 0.47, 0.96))
-        drawCentered("Create Account", in: createButton, size: 16, color: .white, weight: .semibold)
+        drawCentered("Create Account", in: createButton, size: 16, color: color(1, 1, 1), weight: .semibold)
 
         if let status {
             let statusColor = statusIsError ? color(0.85, 0.2, 0.2) : color(0.1, 0.55, 0.25)
@@ -302,7 +302,7 @@ public final class DemoDesktop: @unchecked Sendable {
         }
 
         func drawField(_ rect: CGRect, text: String, placeholder: String, focused: Bool) {
-            roundedRect(rect, radius: 8, fill: .white,
+            roundedRect(rect, radius: 8, fill: color(1, 1, 1),
                         stroke: focused ? color(0.16, 0.47, 0.96) : color(0.75, 0.75, 0.8), lineWidth: focused ? 3 : 1)
             let baseline = Int(rect.midY) + 6
             if text.isEmpty {
