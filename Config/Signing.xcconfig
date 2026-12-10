@@ -1,0 +1,10 @@
+// Code signing for VNCChat.
+//
+// Committed defaults sign macOS builds ad hoc ("Sign to Run Locally") so the project builds
+// for anyone. Put your own team and identity in Config/Signing.local.xcconfig (git-ignored;
+// see Signing.local.xcconfig.example) – it is included last and overrides these values.
+
+CODE_SIGN_STYLE = Automatic
+VNCCHAT_MAC_SIGN_IDENTITY = -
+
+#include? "Signing.local.xcconfig"

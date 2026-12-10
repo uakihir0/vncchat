@@ -87,6 +87,7 @@
 		ABDF7EF9FCCE1BE9C8A627BF /* VNCKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VNCKit; path = Packages/VNCKit; sourceTree = SOURCE_ROOT; };
 		AD19821893861641429C2E20 /* RemoteScreenView+macOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteScreenView+macOS.swift"; sourceTree = "<group>"; };
 		B664092602E5F10DD5D105EB /* CredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialStore.swift; sourceTree = "<group>"; };
+		BFFD0FE8F005FC942C92BB49 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		C203946457F3F4A32A79D807 /* SessionContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionContainer.swift; sourceTree = "<group>"; };
 		C41DBA0C9C41967B08BFB3E5 /* SessionLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLayout.swift; sourceTree = "<group>"; };
 		C72E46BD05344255D0629B1D /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -137,6 +138,7 @@
 		254AC870B744D8FE3462764D = {
 			isa = PBXGroup;
 			children = (
+				3D5FD766015397A908FE86F6 /* Config */,
 				EA7328496CC32D7F3B1609E7 /* Packages */,
 				A7528AEA8D3BFC9AAB48A13E /* VNCChat */,
 				57D1843EF15368C73E2C8AF6 /* VNCChatUITests */,
@@ -180,6 +182,14 @@
 				956F60DAE8F11AC02B5FC312 /* VNCChat-macOS.entitlements */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		3D5FD766015397A908FE86F6 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				BFFD0FE8F005FC942C92BB49 /* Signing.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		5717D8FC4C678EDEFF61F666 /* Shared */ = {
@@ -333,7 +343,6 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					51F94EEB755C26FD9DB2ADEC = {
-						ProvisioningStyle = Automatic;
 						TestTargetID = EC940B8FF428FFCAC511F3E6;
 					};
 					EC940B8FF428FFCAC511F3E6 = {
@@ -467,7 +476,6 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -504,12 +512,13 @@
 		};
 		4C047B0306C42995CB603430 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = BFFD0FE8F005FC942C92BB49 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "VNCChat/Resources/VNCChat-macOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "$(VNCCHAT_MAC_SIGN_IDENTITY)";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -593,7 +602,6 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
@@ -644,12 +652,13 @@
 		};
 		ED57716AB689C3FC66865639 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = BFFD0FE8F005FC942C92BB49 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "VNCChat/Resources/VNCChat-macOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "$(VNCCHAT_MAC_SIGN_IDENTITY)";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;

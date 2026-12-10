@@ -18,3 +18,7 @@ Package.resolved
 # Misc
 *.log
 /screenshots/tmp/
+
+# Personal signing and release settings
+Config/*.local.xcconfig
+Config/*.local.env
