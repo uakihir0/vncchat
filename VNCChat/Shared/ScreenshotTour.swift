@@ -62,12 +62,12 @@ enum ScreenshotTour {
                 await pause(0.2)
             }
         }
-        func waitForAgent(timeout: Double) async {
+        /// Starts listening for the agent's completion; await the result after starting the run.
+        func agentFinished(timeout: Double) -> Task<Void, Never> {
             let finished = NotificationCenter.default.notifications(named: .tourAgentFinished)
             let waiter = Task { for await _ in finished { return } }
-            let timer = Task { try? await Task.sleep(for: .seconds(timeout)); waiter.cancel() }
-            await waiter.value
-            timer.cancel()
+            Task { try? await Task.sleep(for: .seconds(timeout)); waiter.cancel() }
+            return waiter
         }
 
         await pause(2)
@@ -87,9 +87,11 @@ enum ScreenshotTour {
         send(.showGuide); await pause(1.5)
         await capture("10-gestures", window: "VNCChat Demo")
         send(.hideGuide); await pause(1)
+        // Listen before starting, so a fast run can't finish unnoticed.
+        let agentDone = agentFinished(timeout: 150)
         send(.agent("Create an account named Alice with alice@example.com")); await pause(8)
         await capture("06-agent-running", window: "VNCChat Demo")
-        await waitForAgent(timeout: 150); await pause(2)
+        await agentDone.value; await pause(2)
         await capture("07-agent-done", window: "VNCChat Demo")
         send(.ask("What's on this screen?")); await pause(20)
         await capture("08-ask", window: "VNCChat Demo")

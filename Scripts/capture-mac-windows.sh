@@ -6,6 +6,8 @@
 PREFIX="$1"
 DIR="$HOME/Library/Containers/io.github.uakihir0.vncchat/Data/tmp/ScreenshotTour"
 mkdir -p "$DIR"
+# A marker left by an earlier tour would end this run immediately.
+rm -f "${DIR:?}/${PREFIX:?}.done"
 while [ ! -e "$DIR/$PREFIX.done" ]; do
   for request in "$DIR"/"$PREFIX"-*.request; do
     [ -e "$request" ] || continue
