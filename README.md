@@ -3,23 +3,22 @@
 A modern VNC (Remote Framebuffer) client for iPhone, iPad and Mac, built with SwiftUI and Liquid Glass. Its main feature is an **on-device AI assistant** powered by Apple's Foundation Models framework: you can ask it about the remote screen, or ask it to **operate the remote computer for you**.
 
 <p align="center">
-  <img src="docs/screenshots/ipad/07-agent-done.webp" width="32%" alt="The agent finished a task and verified the result">
-  <img src="docs/screenshots/ipad/08-ask.webp" width="32%" alt="Asking about the remote screen">
-  <img src="docs/screenshots/ipad/01-library.webp" width="32%" alt="Connection library">
+  <img src="docs/screenshots/mac/07-agent-done.webp" width="49%" alt="Mac: the agent finished a task and verified the result">
+  <img src="docs/screenshots/mac-dark/08-ask.webp" width="49%" alt="Mac: asking about the remote screen (dark)">
 </p>
 <p align="center">
-  <img src="docs/screenshots/iphone-duo/06-agent-running.webp" width="49%" alt="iPhone Duo, side by side">
-  <img src="docs/screenshots/mac/02-session.webp" width="49%" alt="Mac session">
+  <img src="docs/screenshots/iphone-duo/06-agent-running.webp" width="49%" alt="iPhone Duo: agent at work, side by side">
+  <img src="docs/screenshots/iphone-duo/09-approval.webp" width="49%" alt="iPhone Duo: approval before a risky action">
 </p>
 <p align="center">
-  <img src="docs/screenshots/iphone/05-assistant-agent.webp" width="19%" alt="iPhone assistant sheet">
-  <img src="docs/screenshots/iphone/09-approval.webp" width="19%" alt="Approval">
-  <img src="docs/screenshots/iphone/10-gestures.webp" width="19%" alt="Gestures and shortcuts">
-  <img src="docs/screenshots/iphone/15-quick-connect.webp" width="19%" alt="Quick connect">
-  <img src="docs/screenshots/iphone/12-sign-in.webp" width="19%" alt="Sign in">
+  <img src="docs/screenshots/ipad/07-agent-done.webp" width="24%" alt="iPad: agent finished">
+  <img src="docs/screenshots/iphone/05-assistant-agent.webp" width="18%" alt="iPhone: assistant docked under the screen">
+  <img src="docs/screenshots/iphone/09-approval.webp" width="18%" alt="iPhone: approval">
+  <img src="docs/screenshots/iphone/15-quick-connect.webp" width="18%" alt="iPhone: quick connect">
+  <img src="docs/screenshots/ipad-dark/01-library.webp" width="18%" alt="iPad: library (dark)">
 </p>
 
-More in the [screenshot gallery](docs/screenshots/README.md) (iPad light / dark, iPhone, iPhone Duo, Mac).
+More in the [screenshot gallery](docs/screenshots/README.md) (Mac light / dark, iPhone Duo, iPad light / dark, iPhone).
 
 ## Features
 
@@ -49,6 +48,7 @@ More in the [screenshot gallery](docs/screenshots/README.md) (iPad light / dark,
   - The agent refuses to type passwords you didn't hand over.
   - Text on the screen is treated as untrusted (prompt injection).
   - Stale actions are rejected after a resolution change; step and time limits and loop detection apply.
+- **Voice input** – tap the microphone (⇧⌘D) and speak; speech is transcribed on device with `SpeechAnalyzer` + `DictationTranscriber` (English, Japanese and more), stops by itself when you pause, and can send automatically.
 - **Human takeover** – touch, click or type at any time and the agent pauses instantly; resume from the pill or the run card.
 - The agent run card shows a live timeline with each step's reasoning and outcome.
 
@@ -116,7 +116,14 @@ xcodebuild test -scheme VNCChat -destination 'platform=iOS Simulator,name=iPad P
 
 Launch arguments for automation: `-OpenSession demo` or `-OpenSession vnc://host:port`, `-HideTips YES`.
 
-Regenerate the screenshots (needs `vnc-demo-server --port 5901 --password demo123` running for the sign-in shot):
+Mac screenshots without touching the mouse or keyboard (Debug build; the app navigates itself):
+
+```sh
+Scripts/capture-mac-windows.sh mac &
+open -g build/…/VNCChat.app --args -ScreenshotTour YES -ScreenshotPrefix mac -app.appearance light
+```
+
+Regenerate the iOS screenshots (needs `vnc-demo-server --port 5901 --password demo123` running for the sign-in shot):
 
 ```sh
 TEST_RUNNER_SCREENSHOT_DIR=/tmp/shots TEST_RUNNER_SCREENSHOT_PREFIX=ipad \
