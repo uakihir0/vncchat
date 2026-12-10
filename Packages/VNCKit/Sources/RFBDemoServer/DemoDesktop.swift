@@ -47,7 +47,8 @@ public final class DemoDesktop: @unchecked Sendable {
     private var dirty: RFBRect?
     private var previousButtons: PointerButtons = []
     private var shiftDown = false
-    private var commandDown = false
+    private var heldShortcutModifiers: Set<UInt32> = []
+    private var lastClick: (point: CGPoint, time: Date, count: Int)?
     /// The focused field's text is selected; typing replaces it.
     private var selectionActive = false
 
@@ -92,8 +93,16 @@ public final class DemoDesktop: @unchecked Sendable {
         previousButtons = buttons
         guard pressed else { return }
         let point = CGPoint(x: x, y: y)
+        // Track multi-clicks: a triple click selects the field's text.
+        let now = Date()
+        var clickCount = 1
+        if let last = lastClick, now.timeIntervalSince(last.time) < 0.5, hypot(last.point.x - point.x, last.point.y - point.y) < 6 {
+            clickCount = last.count + 1
+        }
+        lastClick = (point, now, clickCount)
         mutate {
             selectionActive = false
+            defer { if clickCount >= 3, focusedField != nil { selectionActive = true } }
             // Clicking a field or its label focuses the field.
             if nameField.contains(point) || label(for: nameField).contains(point) {
                 focusedField = .name
@@ -127,18 +136,22 @@ public final class DemoDesktop: @unchecked Sendable {
             shiftDown = down
             return
         }
-        if [KeySym.controlLeft, KeySym.controlRight, KeySym.superLeft, KeySym.superRight, KeySym.metaLeft].contains(keysym) {
-            commandDown = down
+        let shortcutModifiers = [KeySym.controlLeft, KeySym.controlRight, KeySym.superLeft, KeySym.superRight,
+                                 KeySym.metaLeft, KeySym.metaRight]
+        if shortcutModifiers.contains(keysym) {
+            if down { heldShortcutModifiers.insert(keysym) } else { heldShortcutModifiers.remove(keysym) }
             return
         }
         guard down else { return }
-        if commandDown {
+        if !heldShortcutModifiers.isEmpty {
             // Only select-all is supported as a shortcut.
             if keysym == UInt32(UInt8(ascii: "a")), focusedField != nil { selectionActive = true }
             return
         }
         mutate {
-            if selectionActive, keysym != KeySym.tab, keysym != KeySym.returnKey, keysym != KeySym.escape {
+            let navigation = [KeySym.tab, KeySym.returnKey, KeySym.escape, KeySym.left, KeySym.right,
+                              KeySym.up, KeySym.down, KeySym.home, KeySym.end]
+            if selectionActive, !navigation.contains(keysym) {
                 editFocused { $0 = "" }
             }
             selectionActive = false

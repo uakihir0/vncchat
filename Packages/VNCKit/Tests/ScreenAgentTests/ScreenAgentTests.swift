@@ -82,6 +82,39 @@ import Testing
         }
     }
 
+    @Test func asksBeforeDestructiveShortcutsInAnyOrder() async throws {
+        let obs = try await observation(["Finder"])
+        for keys in ["cmd+q", "Command+Q", "cmd+backspace", "shift+cmd+backspace", "alt+f4"] {
+            if case .requireApproval = ActionPolicy().evaluate(.init(action: .pressKeys, keys: keys), observation: obs) {} else {
+                Issue.record("\(keys) should need approval")
+            }
+        }
+        #expect(ActionPolicy().evaluate(.init(action: .pressKeys, keys: "cmd+space"), observation: obs) == .allow)
+    }
+
+    @Test func checksRiskyTargetsClickedByCoordinates() async throws {
+        let obs = try await observation(["Open", "Delete Account"])
+        // Element 2 sits at (10, 40)-(90, 60) in pixels; click its centre via the 0-1000 grid.
+        let p = obs.normalized(CGPoint(x: 50, y: 50))
+        if case .requireApproval = ActionPolicy().evaluate(.init(action: .click, x: p.x, y: p.y), observation: obs) {} else {
+            Issue.record("coordinate click on Delete should need approval")
+        }
+        if case .requireApproval = ActionPolicy().evaluate(.init(action: .rightClick, elementID: 2), observation: obs) {} else {
+            Issue.record("right click on Delete should need approval")
+        }
+    }
+
+    @Test func passwordsNeedAnExplicitHandOver() async throws {
+        let obs = try await observation(["User name", "Password"])
+        if case .deny = ActionPolicy().evaluate(.init(action: .typeText, text: "admin"), observation: obs, goal: "log in as admin") {} else {
+            Issue.record("a user name in the goal is not a password hand-over")
+        }
+        if case .deny = ActionPolicy().evaluate(.init(action: .pressKeys, keys: "x"), observation: obs) {} else {
+            Issue.record("single characters must not bypass the guard")
+        }
+        #expect(ActionPolicy().evaluate(.init(action: .pressKeys, keys: "return"), observation: obs) == .allow)
+    }
+
     @Test func rejectsUnknownElements() async throws {
         let obs = try await observation(["Open"])
         if case .deny = ActionPolicy().evaluate(.init(action: .click, elementID: 42), observation: obs) {} else { Issue.record("should deny") }
@@ -133,6 +166,33 @@ import Testing
         let outcome = await runner.run(goal: "Create an account")
         guard case .stopped(let message) = outcome else { Issue.record("expected stop, got \(outcome)"); return }
         #expect(message.contains("no welcome message"))
+        await harness.stop()
+    }
+
+    @Test func verifierErrorsAreNotSuccess() async throws {
+        struct FailingVerifier: AgentModel {
+            func decide(_ request: DecisionRequest) async throws -> AgentDecision { AgentDecision(action: .done, message: "Done") }
+            func verify(goal: String, observation: ScreenObservation) async throws -> GoalVerdict { throw CancellationError() }
+        }
+        let harness = try await DemoAgentHarness.start()
+        let runner = AgentRunner(desktop: harness.desktop, model: FailingVerifier(), configuration: .fast)
+        guard case .stopped = await runner.run(goal: "Anything") else { Issue.record("expected stop"); return }
+        await harness.stop()
+    }
+
+    @Test func fillsFieldsWithTripleClickOnUnknownPlatforms() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let model = ScriptedModel(script: { request in
+            let obs = request.observation
+            switch request.history.count {
+            case 0: return AgentDecision(action: .typeText, elementID: obs.elementID(containing: "Your full name"), text: "Bob")
+            case 1: return AgentDecision(action: .typeText, elementID: obs.elementID(containing: "Bob"), text: "Alice")
+            default: return AgentDecision(action: .askUser, message: "check")
+            }
+        })
+        let runner = AgentRunner(desktop: harness.desktop, model: model, configuration: .fast)
+        _ = await runner.run(goal: "Replace the name")
+        #expect(await harness.session.desktopState().name == "Alice")
         await harness.stop()
     }
 

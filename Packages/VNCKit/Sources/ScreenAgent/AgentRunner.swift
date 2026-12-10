@@ -104,7 +104,7 @@ public final class AgentRunner {
         var feedback: String?
         var rejectedCompletions = 0
         var repeatedCount = 0
-        var platform = configuration.platform
+        var platform: RemotePlatform
         var previousObservation: ScreenObservation?
         var lastVerifiedFrame: Int?
 
@@ -117,7 +117,7 @@ public final class AgentRunner {
                 return .failed("The remote screen is not available.")
             }
             let observation = await observer.observe(snapshot)
-            platform = RemotePlatform.guess(from: observation, fallback: platform)
+            platform = RemotePlatform.guess(from: observation, fallback: configuration.platform)
             // Describe what the previous action changed, so the model can check its own work.
             if let previous = previousObservation, !history.isEmpty {
                 history[history.count - 1].outcome = Self.describeChange(from: previous, to: observation,
@@ -168,8 +168,13 @@ public final class AgentRunner {
                 if let latest = await desktop.settledSnapshot(timeout: configuration.settleTimeout) {
                     finalObservation = await observer.observe(latest)
                 }
-                let verdict = (try? await model.verify(goal: goal, observation: finalObservation))
-                    ?? GoalVerdict(achieved: true, evidence: "")
+                let verdict: GoalVerdict
+                do {
+                    verdict = try await model.verify(goal: goal, observation: finalObservation)
+                } catch {
+                    // Without evidence the task is not considered complete.
+                    verdict = GoalVerdict(achieved: false, evidence: "the result could not be checked (\(error.localizedDescription))")
+                }
                 if verdict.achieved {
                     return .completed(decision.message ?? verdict.evidence)
                 }
@@ -306,8 +311,12 @@ public final class AgentRunner {
             }
             if let point = target {
                 // Typing into a specific field replaces its contents.
-                let selectAll = KeyChord(modifiers: [platform == .macOS ? .command : .control],
-                                         keysym: UInt32(UInt8(ascii: "a")), keyName: "a")
+                // ⌘A / Ctrl+A only when the platform is known; triple-click works almost everywhere.
+                let selectAll: KeyChord? = switch platform {
+                case .macOS: KeyChord(modifiers: [.command], keysym: UInt32(UInt8(ascii: "a")), keyName: "a")
+                case .windows, .linux: KeyChord(modifiers: [.control], keysym: UInt32(UInt8(ascii: "a")), keyName: "a")
+                case .unknown: nil
+                }
                 return .some(.fill(point, text: text, selectAll: selectAll))
             }
             return .some(.type(text))

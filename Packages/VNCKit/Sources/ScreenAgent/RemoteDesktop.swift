@@ -49,8 +49,9 @@ public enum DesktopAction: Sendable, Equatable {
     case scroll(at: CGPoint, steps: Int)
     case keys(KeyChord)
     case type(String)
-    /// Clicks a text field, selects its contents with `selectAll` and types `text` over it.
-    case fill(CGPoint, text: String, selectAll: KeyChord)
+    /// Clicks a text field, selects its contents and types `text` over it. Selection uses
+    /// `selectAll` when the platform is known, otherwise a triple click.
+    case fill(CGPoint, text: String, selectAll: KeyChord?)
 }
 
 /// The remote computer as seen by the agent. Abstracted so the loop can be tested without a server.
@@ -89,12 +90,8 @@ public struct RFBRemoteDesktop: RemoteDesktop {
     }
 
     public func snapshot() async -> ScreenSnapshot? {
-        guard let image = await client.currentImage() else { return nil }
-        return ScreenSnapshot(
-            image: image,
-            frameID: await client.latestFrameSequence,
-            displayRevision: await client.displayRevision
-        )
+        guard let frame = await client.latestFrame() else { return nil }
+        return ScreenSnapshot(image: frame.image, frameID: frame.sequence, displayRevision: frame.displayRevision)
     }
 
     public func perform(_ action: DesktopAction) async {
@@ -110,8 +107,12 @@ public struct RFBRemoteDesktop: RemoteDesktop {
         case .type(let text):
             client.type(text)
         case .fill(let point, let text, let selectAll):
-            client.click(x: Int(point.x), y: Int(point.y))
-            client.press(selectAll.keysym, modifiers: selectAll.modifiers)
+            if let selectAll {
+                client.click(x: Int(point.x), y: Int(point.y))
+                client.press(selectAll.keysym, modifiers: selectAll.modifiers)
+            } else {
+                client.click(x: Int(point.x), y: Int(point.y), count: 3)
+            }
             client.type(text)
         }
         await client.flush()
