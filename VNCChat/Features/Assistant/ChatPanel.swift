@@ -108,7 +108,9 @@ struct ChatPanel: View {
                 .foregroundStyle(.secondary)
             let items: [(String, AssistantModel.Mode)] = assistant.mode == .ask
                 ? [("What's on this screen?", .ask), ("Summarize the open window", .ask), ("How do I continue from here?", .ask)]
-                : [("Open the Notes app", .agent), ("Fill in this form with my details", .agent), ("Close the frontmost window", .agent)]
+                : assistant.session.connection.isDemo
+                    ? [("Create an account named Alice with alice@example.com", .agent), ("Subscribe to the newsletter", .agent), ("Open the Notes app", .agent)]
+                    : [("Open the Notes app", .agent), ("Fill in this form with my details", .agent), ("Close the frontmost window", .agent)]
             FlowLayout(spacing: 8) {
                 ForEach(items, id: \.0) { item in
                     Button(item.0) { assistant.send(suggestion: item.0, mode: item.1) }
@@ -123,6 +125,11 @@ struct ChatPanel: View {
 
     // MARK: Composer
 
+    private var placeholder: String {
+        if assistant.mode == .agent, assistant.pendingQuestion != nil { return "Answer the agent…" }
+        return assistant.mode == .ask ? "Ask about the screen…" : "Describe a task…"
+    }
+
     private var composer: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(alignment: .bottom, spacing: 10) {
@@ -136,13 +143,12 @@ struct ChatPanel: View {
                     .help(assistant.includeScreen ? "The current screen is attached" : "The screen is not attached")
                     .accessibilityLabel(assistant.includeScreen ? "Screen attached" : "Screen not attached")
                 }
-                TextField(
-                    assistant.mode == .ask ? "Ask about the screen…" : "Describe a task…",
-                    text: $assistant.draft, axis: .vertical
-                )
-                .lineLimit(1...5)
+                // Single line on purpose: Return then commits IME composition (Japanese, Chinese…)
+                // before it submits, so half-converted text is never sent.
+                TextField(placeholder, text: $assistant.draft)
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
+                .submitLabel(.send)
                 .onSubmit { assistant.send() }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)

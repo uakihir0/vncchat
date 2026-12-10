@@ -48,13 +48,16 @@ final class AgentRunState: Identifiable {
 
     let id = UUID()
     let goal: String
+    /// Extra context, such as the user's answers to the agent's questions.
+    let context: String?
     var status: Status = .observing
     var steps: [Step] = []
     let startedAt = Date()
     var finishedAt: Date?
 
-    init(goal: String) {
+    init(goal: String, context: String? = nil) {
         self.goal = goal
+        self.context = context
     }
 
     var statusText: String {

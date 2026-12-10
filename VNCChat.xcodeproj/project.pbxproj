@@ -19,6 +19,7 @@
 		3C13AFD56DB8AB6990337ABA /* KeyBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CFC97B4E74B64B1D34CA08C /* KeyBar.swift */; };
 		3CB2E69C0AEE5BB88FF77888 /* RemoteScreenView+macOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD19821893861641429C2E20 /* RemoteScreenView+macOS.swift */; };
 		433B4B0807BA70D0E7D5A480 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134BD7B63740EBE26009ABF4 /* AppSettings.swift */; };
+		4CDD7E1B25CCC591E7FA4D45 /* SessionHelp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9FAB641348EBA81A3466A1D /* SessionHelp.swift */; };
 		4E27DA94A76FAC0DC190644B /* ChatPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64DD691A48712868D30ED8E7 /* ChatPanel.swift */; };
 		5D5C8092796862C4385017C4 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 782F280B1B1BD8E648D110E0 /* SettingsView.swift */; };
 		5EC4CF48E8A11BDA4DCE45D6 /* LaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DF30F49455FF022CDC33E2 /* LaunchTests.swift */; };
@@ -85,6 +86,7 @@
 		C41DBA0C9C41967B08BFB3E5 /* SessionLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLayout.swift; sourceTree = "<group>"; };
 		C72E46BD05344255D0629B1D /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		C91DFE8646E38579FFA7B5D2 /* VNCChat.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VNCChat.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C9FAB641348EBA81A3466A1D /* SessionHelp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHelp.swift; sourceTree = "<group>"; };
 		CEB6EF44D522A7EEA272CBB5 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		D22A729C5B0CD4B75380B8F6 /* VNCChatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCChatApp.swift; sourceTree = "<group>"; };
 		D96CC2DDA3B99924570D700B /* SessionModel+Input.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionModel+Input.swift"; sourceTree = "<group>"; };
@@ -209,6 +211,7 @@
 				5686075166140AEE80D9386B /* CredentialsSheet.swift */,
 				8CFC97B4E74B64B1D34CA08C /* KeyBar.swift */,
 				C203946457F3F4A32A79D807 /* SessionContainer.swift */,
+				C9FAB641348EBA81A3466A1D /* SessionHelp.swift */,
 				C41DBA0C9C41967B08BFB3E5 /* SessionLayout.swift */,
 				A1611EA77EE17D6994BE875A /* SessionModel.swift */,
 				D96CC2DDA3B99924570D700B /* SessionModel+Input.swift */,
@@ -397,6 +400,7 @@
 				B2C1571622AE4990E9DF57D6 /* RootView.swift in Sources */,
 				FAF267E3EBE5CD9509BEE033 /* ScreenGeometry.swift in Sources */,
 				CFF367AC386F43C421204EAA /* SessionContainer.swift in Sources */,
+				4CDD7E1B25CCC591E7FA4D45 /* SessionHelp.swift in Sources */,
 				BAA4763832D4E33F1B211DF8 /* SessionLayout.swift in Sources */,
 				7274A7196FFA1AA52C4B1793 /* SessionModel+Input.swift in Sources */,
 				F3770530654BDB9AD6AAD1CA /* SessionModel.swift in Sources */,

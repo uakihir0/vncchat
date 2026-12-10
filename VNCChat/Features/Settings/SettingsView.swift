@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.aiMaxSteps) private var maxSteps = 20
     @AppStorage(SettingsKey.aiIncludeScreen) private var includeScreen = true
     @AppStorage(SettingsKey.sessionLayout) private var layout = SessionLayoutPreference.automatic.rawValue
+    @AppStorage(SettingsKey.keyBarWithHardwareKeyboard) private var keyBarWithHardwareKeyboard = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -24,6 +25,9 @@ struct SettingsView: View {
                 }
                 #endif
                 Toggle("Natural Scrolling", isOn: $naturalScrolling)
+                #if os(iOS)
+                Toggle("Key Bar with Hardware Keyboard", isOn: $keyBarWithHardwareKeyboard)
+                #endif
                 Toggle("Show Remote Cursor", isOn: $showRemoteCursor)
             }
             Section {

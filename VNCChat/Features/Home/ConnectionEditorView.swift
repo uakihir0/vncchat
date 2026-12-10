@@ -5,12 +5,12 @@ import SwiftUI
 /// Creates or edits a saved connection.
 struct ConnectionEditorView: View {
     enum Mode: Identifiable {
-        case new(host: String = "", name: String = "", bonjourName: String? = nil, bonjourDomain: String? = nil)
+        case new(host: String = "", name: String = "", bonjourName: String? = nil, bonjourDomain: String? = nil, username: String = "")
         case edit(ConnectionProfile)
 
         var id: String {
             switch self {
-            case .new(let host, let name, let bonjour, _): "new-\(host)-\(name)-\(bonjour ?? "")"
+            case .new(let host, let name, let bonjour, _, _): "new-\(host)-\(name)-\(bonjour ?? "")"
             case .edit(let profile): profile.id.uuidString
             }
         }
@@ -37,7 +37,7 @@ struct ConnectionEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Server") {
+                Section {
                     TextField("Name", text: $name, prompt: Text("Studio Mac"))
                     if let bonjourName {
                         LabeledContent("Bonjour", value: bonjourName)
@@ -54,6 +54,14 @@ struct ConnectionEditorView: View {
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
+                } header: {
+                    Text("Server")
+                } footer: {
+                    if let problem = validationMessage {
+                        Text(problem).foregroundStyle(.red)
+                    } else {
+                        Text("You can also type host:port, or host:1 for VNC display 1.")
+                    }
                 }
                 Section {
                     TextField("User name", text: $username, prompt: Text("Optional"))
@@ -112,17 +120,28 @@ struct ConnectionEditorView: View {
         if case .new = mode { true } else { false }
     }
 
+    /// Explains why Save is disabled, once the user has typed something.
+    private var validationMessage: String? {
+        let trimmed = host.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return nil }
+        if trimmed.contains(" ") { return "Host names can't contain spaces." }
+        let (_, parsedPort) = Self.parse(host: trimmed, defaultPort: port)
+        if !(1...65535).contains(parsedPort) { return "Ports must be between 1 and 65535." }
+        return nil
+    }
+
     private var isValid: Bool {
         let trimmed = host.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty || bonjourName != nil else { return false }
+        guard !trimmed.isEmpty || bonjourName != nil, !trimmed.contains(" ") else { return false }
         let (_, parsedPort) = Self.parse(host: trimmed, defaultPort: port)
         return (1...65535).contains(parsedPort)
     }
 
     private func load() {
         switch mode {
-        case .new(let host, let name, let bonjour, let domain):
+        case .new(let host, let name, let bonjour, let domain, let user):
             self.host = host
+            self.username = user
             self.name = name
             self.bonjourName = bonjour
             self.bonjourDomain = domain

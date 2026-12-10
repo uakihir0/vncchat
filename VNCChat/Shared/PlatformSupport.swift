@@ -30,6 +30,20 @@ enum Platform {
         }
     }
 
+    enum Feedback { case success, warning, error }
+
+    /// Haptic (iOS) feedback for important moments, e.g. the agent finishing.
+    static func notify(_ feedback: Feedback) {
+        #if canImport(UIKit)
+        let type: UINotificationFeedbackGenerator.FeedbackType = switch feedback {
+        case .success: .success
+        case .warning: .warning
+        case .error: .error
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(type)
+        #endif
+    }
+
     static func bell() {
         #if canImport(UIKit)
         UINotificationFeedbackGenerator().notificationOccurred(.warning)

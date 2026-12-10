@@ -8,6 +8,7 @@ final class LaunchTests: XCTestCase {
     @MainActor
     func testHomeShowsDemoAndOpensSession() throws {
         let app = XCUIApplication()
+        app.launchArguments += ["-HideTips", "YES"]
         app.launch()
         let demo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Demo Desktop, Built-in'")).firstMatch
         XCTAssertTrue(demo.waitForExistence(timeout: 10))
@@ -21,7 +22,7 @@ final class LaunchTests: XCTestCase {
     @MainActor
     func testAssistantCanBeShownAndSwitchModes() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-OpenSession", "demo"]
+        app.launchArguments += ["-OpenSession", "demo", "-HideTips", "YES", "-ai.mode", "agent"]
         app.launch()
         let screen = app.descendants(matching: .any)["Remote screen of VNCChat Demo"]
         XCTAssertTrue(screen.waitForExistence(timeout: 15))
@@ -36,5 +37,34 @@ final class LaunchTests: XCTestCase {
         app.buttons["Ask"].tap()
         XCTAssertTrue(app.staticTexts["Ask about the remote screen"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["What's on this screen?"].exists)
+    }
+}
+
+extension LaunchTests {
+    @MainActor
+    func testQuickConnectFromSearch() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-HideTips", "YES"]
+        app.launch()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("192.168.1.20:1")
+        XCTAssertTrue(app.staticTexts["Connect to 192.168.1.20:5901"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testGestureGuideOpens() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-OpenSession", "demo", "-HideTips", "YES", "-ai.mode", "agent"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["Remote screen of VNCChat Demo"].waitForExistence(timeout: 15))
+        if app.buttons["Gestures and shortcuts"].exists {
+            app.buttons["Gestures and shortcuts"].tap()
+        } else {
+            app.buttons["More"].tap()
+            app.buttons["Gestures & Shortcuts"].tap()
+        }
+        XCTAssertTrue(app.navigationBars["Gestures & Shortcuts"].waitForExistence(timeout: 5))
     }
 }

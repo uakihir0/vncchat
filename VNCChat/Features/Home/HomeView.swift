@@ -126,8 +126,77 @@ struct HomeView: View {
         return list
     }
 
+    /// A host typed into the search field, offered as a one-tap connection.
+    private var quickConnectRequest: SessionRequest? {
+        let text = searchText.trimmingCharacters(in: .whitespaces)
+        // Saved connections win: only offer an address when nothing matches.
+        guard visibleProfiles.isEmpty else { return nil }
+        guard !text.isEmpty, !text.contains(" "),
+              text.contains(".") || text.contains(":") || text.lowercased() == "localhost" else { return nil }
+        let link = text.lowercased().hasPrefix("vnc://") ? text : "vnc://\(text)"
+        if case .address(let host, let port, let user)? = SessionRequest(link: link) {
+            // Treat small ports as VNC display numbers, as in the editor.
+            let (_, parsedPort) = ConnectionEditorView.parse(host: text, defaultPort: port)
+            return .address(host: host, port: parsedPort, username: user)
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private var quickConnectCard: some View {
+        if let request = quickConnectRequest, case .address(let host, let port, let username) = request {
+            HStack(spacing: 14) {
+                Image(systemName: "bolt.horizontal")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Connect to \(request.displayName)")
+                        .font(.headline)
+                    Text("Quick connect without saving")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Save…") {
+                    editor = .new(host: port == 5900 ? host : "\(SessionRequest.bracketed(host)):\(port)", username: username)
+                }
+                .buttonStyle(.glass)
+                // Return in the search field also connects (see `onSubmit(of: .search)`).
+                Button("Connect") { openSession(request) }
+                    .buttonStyle(.glassProminent)
+            }
+            .padding(16)
+            .glassEffect(.regular, in: .rect(cornerRadius: Theme.cornerRadius))
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+        }
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if visibleProfiles.isEmpty, searchText.isEmpty {
+            switch filter ?? .all {
+            case .favorites:
+                ContentUnavailableView("No Favorites", systemImage: "star",
+                                       description: Text("Mark a connection as a favorite from its context menu."))
+                    .padding(.top, 40)
+            case .recent:
+                ContentUnavailableView("No Recent Connections", systemImage: "clock",
+                                       description: Text("Connections you open appear here."))
+                    .padding(.top, 40)
+            case .all:
+                EmptyView()
+            }
+        } else if visibleProfiles.isEmpty, quickConnectRequest == nil {
+            ContentUnavailableView.search(text: searchText)
+                .padding(.top, 40)
+        }
+    }
+
     private var grid: some View {
         ScrollView {
+            quickConnectCard
+            emptyState
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 280, maximum: 420), spacing: 20)], spacing: 20) {
                 if filter == .all || filter == nil, searchText.isEmpty {
                     ConnectionCard(
@@ -151,14 +220,19 @@ struct HomeView: View {
                     }
                     .contextMenu { menu(for: profile) }
                 }
-                addCard
+                if (filter ?? .all) == .all, searchText.isEmpty {
+                    addCard
+                }
             }
             .padding(24)
         }
         .scrollContentBackground(.hidden)
         .background(AppBackground())
         .navigationTitle(title)
-        .searchable(text: $searchText, prompt: "Search connections")
+        .searchable(text: $searchText, prompt: "Search or enter an address")
+        .onSubmit(of: .search) {
+            if let request = quickConnectRequest { openSession(request) }
+        }
         .toolbar {
             #if os(iOS)
             ToolbarItem(placement: .topBarTrailing) {
