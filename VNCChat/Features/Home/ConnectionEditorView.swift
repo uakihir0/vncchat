@@ -95,6 +95,8 @@ struct ConnectionEditorView: View {
                 }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
             .navigationTitle(isNew ? "New Connection" : "Edit Connection")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

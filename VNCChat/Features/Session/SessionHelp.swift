@@ -79,6 +79,8 @@ struct GestureGuideView: View {
                 section("Keyboard", keyboard)
                 section("Assistant", assistant)
             }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
             .navigationTitle("Gestures & Shortcuts")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

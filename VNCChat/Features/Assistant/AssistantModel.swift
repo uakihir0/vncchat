@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import RFB
 import ScreenAgent
+import VoiceInput
 
 /// The AI side of a session: screen Q&A and the computer-use agent.
 @MainActor
@@ -51,6 +52,10 @@ final class AssistantModel {
     var confirmEveryAction = false
     var maxSteps = 20
 
+    /// On-device dictation for the composer.
+    let dictation = DictationController()
+    private var draftBeforeDictation = ""
+
     private let assistant = ScreenAssistant()
     private let observer = ScreenObserver()
     private var runner: AgentRunner?
@@ -62,6 +67,43 @@ final class AssistantModel {
         self.session = session
         self.screen = screen
         session.onHumanInput = { [weak self] in self?.handleHumanInput() }
+        dictation.onUpdate = { [weak self] transcript in
+            guard let self else { return }
+            draft = transcript.merged(into: draftBeforeDictation)
+        }
+        dictation.onAutoStop = { [weak self] transcript in
+            guard let self else { return }
+            draft = transcript.merged(into: draftBeforeDictation)
+            if UserDefaults.standard.bool(forKey: SettingsKey.voiceAutoSend) { send() }
+        }
+        dictation.onFailure = { [weak self] error in
+            self?.messages.append(ChatMessage(role: .notice, text: error.localizedDescription))
+        }
+    }
+
+    // MARK: Dictation
+
+    /// Starts dictation, or stops it and keeps the text in the composer.
+    func toggleDictation() {
+        Task {
+            if dictation.isActive {
+                let transcript = await dictation.stop()
+                draft = transcript.merged(into: draftBeforeDictation)
+            } else {
+                draftBeforeDictation = draft
+                let identifier = UserDefaults.standard.string(forKey: SettingsKey.voiceLocale) ?? ""
+                await dictation.start(locale: identifier.isEmpty ? .current : Locale(identifier: identifier))
+                if let error = dictation.lastError {
+                    messages.append(ChatMessage(role: .notice, text: error.localizedDescription))
+                }
+            }
+        }
+    }
+
+    /// Stops dictation and restores the text typed before it.
+    func cancelDictation() {
+        dictation.cancel()
+        draft = draftBeforeDictation
     }
 
     var availability: (isAvailable: Bool, reason: String?) { modelChoice.availability }
@@ -78,6 +120,8 @@ final class AssistantModel {
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isBusy, session.isConnected else { return }
+        // Cancel synchronously so no late transcript rewrites the cleared composer.
+        dictation.cancel()
         guard session.client != nil else {
             messages.append(ChatMessage(role: .notice, text: "Not connected to the remote computer yet."))
             return
@@ -286,6 +330,8 @@ final class AssistantModel {
 
     /// Stops whatever the assistant is doing.
     func stop() {
+        // Leaving or losing the session also turns the microphone off.
+        dictation.cancel()
         if runner != nil { stopRequested = true }
         resolveApproval(false)
         runner?.cancel()

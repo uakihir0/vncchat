@@ -29,6 +29,8 @@ targets:
         product: ScreenAgent
       - package: VNCKit
         product: RFBDemoServer
+      - package: VNCKit
+        product: VoiceInput
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.uakihir0.vncchat
@@ -41,6 +43,8 @@ targets:
         ENABLE_PREVIEWS: YES
         INFOPLIST_KEY_CFBundleDisplayName: VNCChat
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: VNCChat uses the microphone so you can dictate questions and tasks to the assistant. Speech is transcribed on this device.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: VNCChat turns your speech into text on this device so you can talk to the assistant.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: VNCChat connects to VNC servers and discovers screen sharing hosts on your local network.
         INFOPLIST_FILE: VNCChat/Resources/Info.plist
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

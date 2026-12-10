@@ -5,6 +5,9 @@ import TipKit
 @main
 struct VNCChatApp: App {
     let container: ModelContainer
+    @AppStorage(SettingsKey.appearance) private var appearance = AppAppearance.system.rawValue
+
+    private var colorScheme: ColorScheme? { AppAppearance(rawValue: appearance)?.colorScheme }
 
     init() {
         do {
@@ -20,6 +23,7 @@ struct VNCChatApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .preferredColorScheme(colorScheme)
         }
         .modelContainer(container)
         #if os(macOS)
@@ -29,6 +33,7 @@ struct VNCChatApp: App {
         WindowGroup("Session", id: "session", for: SessionRequest.self) { $request in
             if let request {
                 SessionWindow(request: request)
+                    .preferredColorScheme(colorScheme)
             }
         }
         .modelContainer(container)
@@ -41,6 +46,7 @@ struct VNCChatApp: App {
         #if os(macOS)
         Settings {
             SettingsView()
+                .preferredColorScheme(colorScheme)
         }
         #endif
     }

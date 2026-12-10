@@ -12,6 +12,7 @@
 		0FFE0C6EB46888F72CD3888C /* ScreenAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 9C535FC8E0DE71CBE0566594 /* ScreenAgent */; };
 		18E0584AE92A4A21BC2F4769 /* RFBDemoServer in Frameworks */ = {isa = PBXBuildFile; productRef = EB222AB49E2C15A790E5B313 /* RFBDemoServer */; };
 		1B4EC6B9B4398A40CBBA6254 /* CredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B664092602E5F10DD5D105EB /* CredentialStore.swift */; };
+		1D532E529B529B440C48C7BE /* VoiceInput in Frameworks */ = {isa = PBXBuildFile; productRef = A8592C84BB900D9D1820F40B /* VoiceInput */; };
 		1E83FEEE854F1DEA7304BB59 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB6EF44D522A7EEA272CBB5 /* Theme.swift */; };
 		2856DACBAB396483D71A2346 /* AgentRunCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F5CAF0704B3AF2612ACD727 /* AgentRunCard.swift */; };
 		28F06A7E079BD41D2549F4BF /* CredentialsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5686075166140AEE80D9386B /* CredentialsSheet.swift */; };
@@ -104,6 +105,7 @@
 				CE41D4122C054270EF18EF21 /* RFB in Frameworks */,
 				0FFE0C6EB46888F72CD3888C /* ScreenAgent in Frameworks */,
 				18E0584AE92A4A21BC2F4769 /* RFBDemoServer in Frameworks */,
+				1D532E529B529B440C48C7BE /* VoiceInput in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -312,6 +314,7 @@
 				6D7F871922E3B0B8630DA676 /* RFB */,
 				9C535FC8E0DE71CBE0566594 /* ScreenAgent */,
 				EB222AB49E2C15A790E5B313 /* RFBDemoServer */,
+				A8592C84BB900D9D1820F40B /* VoiceInput */,
 			);
 			productName = VNCChat;
 			productReference = C91DFE8646E38579FFA7B5D2 /* VNCChat.app */;
@@ -510,6 +513,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = VNCChat;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "VNCChat connects to VNC servers and discovers screen sharing hosts on your local network.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "VNCChat uses the microphone so you can dictate questions and tasks to the assistant. Speech is transcribed on this device.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "VNCChat turns your speech into text on this device so you can talk to the assistant.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -648,6 +653,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = VNCChat;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "VNCChat connects to VNC servers and discovers screen sharing hosts on your local network.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "VNCChat uses the microphone so you can dictate questions and tasks to the assistant. Speech is transcribed on this device.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "VNCChat turns your speech into text on this device so you can talk to the assistant.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -715,6 +722,10 @@
 		9C535FC8E0DE71CBE0566594 /* ScreenAgent */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ScreenAgent;
+		};
+		A8592C84BB900D9D1820F40B /* VoiceInput */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VoiceInput;
 		};
 		EB222AB49E2C15A790E5B313 /* RFBDemoServer */ = {
 			isa = XCSwiftPackageProductDependency;

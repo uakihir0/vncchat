@@ -58,6 +58,8 @@ struct CredentialsSheet: View {
                 }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
             .navigationTitle("Authentication")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

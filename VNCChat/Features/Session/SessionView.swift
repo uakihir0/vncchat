@@ -22,6 +22,8 @@ struct SessionView: View {
     @AppStorage(SettingsKey.aiMaxSteps) private var maxSteps = 20
     @AppStorage(SettingsKey.aiIncludeScreen) private var includeScreen = true
     @SceneStorage("session.paneRatio") private var paneRatio = 0.62
+    /// Phones keep the screen small (it is wide and short) and give the assistant more room.
+    @SceneStorage("session.paneRatio.compact") private var compactPaneRatio = 0.42
     @State private var showsAssistant = true
     @State private var assistant: AssistantModel?
     @State private var containerSize: CGSize = .zero
@@ -32,7 +34,8 @@ struct SessionView: View {
     @AppStorage(SettingsKey.keyBarWithHardwareKeyboard) private var keyBarWithHardwareKeyboard = false
 
     var body: some View {
-        SessionSplitView(layout: layout, showsAssistant: showsAssistant, ratio: $paneRatio) {
+        SessionSplitView(layout: effectiveLayout, showsAssistant: showsAssistant,
+                         ratio: Platform.isPhone ? $compactPaneRatio : $paneRatio) {
             screenArea
         } assistant: {
             if let assistant {
@@ -51,16 +54,7 @@ struct SessionView: View {
         .trackHalfFold($isHalfFolded)
         .animation(.smooth, value: layout)
         .animation(.smooth, value: showsAssistant)
-        #if os(iOS)
-        .sheet(isPresented: overlaySheetBinding) {
-            if let assistant {
-                ChatPanel(assistant: assistant) { showsAssistant = false }
-                    .presentationDetents([.fraction(0.4), .medium, .large])
-                    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-                    .presentationContentInteraction(.scrolls)
-            }
-        }
-        #else
+        #if os(macOS)
         .overlay(alignment: .trailing) {
             if layout == .overlay, showsAssistant, let assistant {
                 ChatPanel(assistant: assistant) { showsAssistant = false }
@@ -115,11 +109,13 @@ struct SessionView: View {
         )
     }
 
-    private var overlaySheetBinding: Binding<Bool> {
-        Binding(
-            get: { layout == .overlay && showsAssistant && assistant != nil && model.isConnected },
-            set: { if !$0 { showsAssistant = false } }
-        )
+    /// On iOS the assistant never floats over the remote screen: in full-screen layout it docks
+    /// below the screen when shown, so nothing shows through or around it.
+    private var effectiveLayout: ResolvedSessionLayout {
+        #if os(iOS)
+        if layout == .overlay, showsAssistant, assistant != nil, model.isConnected { return .stacked }
+        #endif
+        return layout
     }
 
     private var screenArea: some View {
@@ -181,6 +177,7 @@ struct SessionView: View {
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showsGestureGuide) {
             GestureGuideView()
+                .opaqueSheetBackground()
         }
         .sheet(isPresented: needsCredentials) {
             CredentialsSheet(
@@ -195,6 +192,7 @@ struct SessionView: View {
                 onCancel: close
             )
             .interactiveDismissDisabled()
+            .opaqueSheetBackground()
         }
     }
 

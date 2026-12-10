@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "RFB", targets: ["RFB"]),
         .library(name: "ScreenAgent", targets: ["ScreenAgent"]),
         .library(name: "RFBDemoServer", targets: ["RFBDemoServer"]),
+        .library(name: "VoiceInput", targets: ["VoiceInput"]),
         .executable(name: "vnc-demo-server", targets: ["vnc-demo-server"]),
     ],
     targets: [
@@ -22,6 +23,7 @@ let package = Package(
             name: "ScreenAgent",
             dependencies: ["RFB"]
         ),
+        .target(name: "VoiceInput"),
         .target(
             name: "RFBDemoServer",
             dependencies: ["RFB"]
@@ -33,6 +35,10 @@ let package = Package(
         .testTarget(
             name: "RFBTests",
             dependencies: ["RFB", "RFBDemoServer"]
+        ),
+        .testTarget(
+            name: "VoiceInputTests",
+            dependencies: ["VoiceInput"]
         ),
         .testTarget(
             name: "ScreenAgentTests",

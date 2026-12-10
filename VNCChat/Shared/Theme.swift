@@ -38,3 +38,12 @@ struct AppBackground: View {
 #Preview {
     AppBackground()
 }
+
+extension View {
+    /// Solid sheet background: nothing behind the sheet shows through.
+    func opaqueSheetBackground() -> some View {
+        presentationBackground {
+            AppBackground()
+        }
+    }
+}
