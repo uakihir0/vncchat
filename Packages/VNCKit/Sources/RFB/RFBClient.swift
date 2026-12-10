@@ -40,7 +40,8 @@ public actor RFBClient {
         .desktopSize, .extendedDesktopSize, .lastRect, .cursor,
     ]
 
-    public static let defaultEncodings: [RFBEncoding] = encodings(for: .balanced)
+    /// Lossless by default: pixel-exact text matters for reading and for on-device OCR.
+    public static let defaultEncodings: [RFBEncoding] = encodings(for: .lossless)
 
     /// Encoding lists tuned for different network conditions.
     public static func encodings(for quality: StreamQuality) -> [RFBEncoding] {
@@ -241,6 +242,10 @@ public actor RFBClient {
             if security == .vncAuthentication, configuration.credentials.password.isEmpty {
                 throw RFBError.authenticationRequired
             }
+            if security == .appleRemoteDesktop,
+               configuration.credentials.username.isEmpty || configuration.credentials.password.isEmpty {
+                throw RFBError.authenticationRequired
+            }
             return security
         }
         let count = Int(try await readU8())
@@ -283,7 +288,9 @@ public actor RFBClient {
         case .appleRemoteDesktop:
             let generator = try await readBytes(2)
             let keyLength = Int(try await readU16())
-            guard keyLength > 0, keyLength <= 1024 else { throw RFBError.protocolViolation("invalid ARD key length") }
+            guard keyLength > 0, keyLength <= AppleRemoteDesktopAuthentication.maximumKeyLength else {
+                throw RFBError.protocolViolation("invalid ARD key length")
+            }
             let prime = try await readBytes(keyLength)
             let serverKey = try await readBytes(keyLength)
             let response = try AppleRemoteDesktopAuthentication.response(

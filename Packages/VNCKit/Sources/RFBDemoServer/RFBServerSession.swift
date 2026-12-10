@@ -10,8 +10,10 @@ public enum DemoSecurity: Sendable, Equatable {
 
 /// Serves a `DemoDesktop` to a single RFB client over any `RFBTransport`.
 ///
-/// Implements protocol versions 3.3, 3.7 and 3.8 with None or VNC authentication.
-/// Pixels are always sent in the client's preferred `PixelFormat.bgrx32` layout.
+/// Implements protocol versions 3.3, 3.7 and 3.8 with None, VNC or Apple Remote Desktop
+/// authentication, and encodes updates with the client's preferred supported encoding
+/// (Tight, ZRLE, Hextile, Zlib, RRE or Raw). Pixels are always sent in the client's
+/// preferred `PixelFormat.bgrx32` layout.
 public actor RFBServerSession {
     /// The served desktop. Its layout is constant; read mutable state through `desktopState()`.
     public nonisolated let desktop: DemoDesktop

@@ -7,16 +7,20 @@ extension RFBClient {
         guard count <= rect.area else { throw RFBError.protocolViolation("too many RRE subrectangles") }
         let background = try await readPixel32()
         framebuffer.fill(rect, with: background)
-        try await fill(count * 12)
-        var c = ByteCursor(Array(buffer[cursor..<(cursor + count * 12)]))
-        cursor += count * 12
-        for _ in 0..<count {
-            let pixel = try c.pixel32()
-            let x = Int(try c.u8()) << 8 | Int(try c.u8())
-            let y = Int(try c.u8()) << 8 | Int(try c.u8())
-            let w = Int(try c.u8()) << 8 | Int(try c.u8())
-            let h = Int(try c.u8()) << 8 | Int(try c.u8())
-            framebuffer.fill(RFBRect(x: rect.x + x, y: rect.y + y, width: w, height: h).intersection(rect), with: pixel)
+        // Decode in bounded chunks so a huge subrectangle count never needs a huge buffer.
+        var remaining = count
+        while remaining > 0 {
+            let batch = min(remaining, 4096)
+            remaining -= batch
+            var c = ByteCursor(try await readBytes(batch * 12))
+            for _ in 0..<batch {
+                let pixel = try c.pixel32()
+                let x = Int(try c.u8()) << 8 | Int(try c.u8())
+                let y = Int(try c.u8()) << 8 | Int(try c.u8())
+                let w = Int(try c.u8()) << 8 | Int(try c.u8())
+                let h = Int(try c.u8()) << 8 | Int(try c.u8())
+                framebuffer.fill(RFBRect(x: rect.x + x, y: rect.y + y, width: w, height: h).intersection(rect), with: pixel)
+            }
         }
     }
 
@@ -93,6 +97,7 @@ extension RFBClient {
             let length = try await readCompactLength()
             guard length <= rect.area * 4 + 4096 else { throw RFBError.protocolViolation("Tight JPEG too large") }
             let jpeg = try await readBytes(length)
+            guard !rect.isEmpty else { return }
             framebuffer.write(rect, pixels: try TightDecoder.jpegPixels(jpeg, width: rect.width, height: rect.height))
         case 0x00...0x07: // Basic compression
             let streamID = Int(type & 0x03)

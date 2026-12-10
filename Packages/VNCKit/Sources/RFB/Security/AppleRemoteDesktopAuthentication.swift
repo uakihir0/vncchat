@@ -32,10 +32,11 @@ public enum AppleRemoteDesktopAuthentication {
         privateKey: [UInt8]? = nil
     ) throws -> Response {
         let keyLength = parameters.prime.count
-        guard keyLength > 0, keyLength <= 1024, parameters.serverPublicKey.count == keyLength else {
+        guard keyLength > 0, keyLength <= maximumKeyLength, parameters.serverPublicKey.count == keyLength else {
             throw RFBError.protocolViolation("invalid ARD key parameters")
         }
-        let secret = privateKey ?? randomBytes(keyLength)
+        // A 256-bit exponent is plenty for DH and keeps the exponentiation cheap for large primes.
+        let secret = privateKey ?? randomBytes(privateKeyLength)
         let pair = try keyPair(generator: parameters.generator, prime: parameters.prime, privateKey: secret)
         let key = try sharedKey(peerPublicKey: parameters.serverPublicKey, prime: parameters.prime, privateKey: secret)
         var credentials = randomBytes(128)
@@ -44,6 +45,10 @@ public enum AppleRemoteDesktopAuthentication {
         let encrypted = try aes128ECB(credentials, key: key, operation: CCOperation(kCCEncrypt))
         return Response(encryptedCredentials: encrypted, clientPublicKey: pair.publicKey)
     }
+
+    /// Largest prime accepted from a server (4096 bits).
+    public static let maximumKeyLength = 512
+    static let privateKeyLength = 32
 
     /// Diffie-Hellman public key `g^x mod p`, padded to the prime's length.
     public static func keyPair(generator: [UInt8], prime: [UInt8], privateKey: [UInt8]) throws -> (publicKey: [UInt8], privateKey: [UInt8]) {
@@ -66,9 +71,14 @@ public enum AppleRemoteDesktopAuthentication {
         try aes128ECB(ciphertext, key: key, operation: CCOperation(kCCDecrypt))
     }
 
-    /// Writes a NUL-terminated UTF-8 string (at most 63 bytes) into a 64 byte field.
+    /// Writes a NUL-terminated UTF-8 string (at most 63 bytes, cut on a character boundary) into a 64 byte field.
     static func write(_ string: String, into buffer: inout [UInt8], at offset: Int) {
-        let bytes = Array(string.utf8.prefix(63))
+        var bytes: [UInt8] = []
+        for character in string {
+            let utf8 = Array(String(character).utf8)
+            guard bytes.count + utf8.count <= 63 else { break }
+            bytes += utf8
+        }
         buffer.replaceSubrange(offset..<(offset + bytes.count), with: bytes)
         buffer[offset + bytes.count] = 0
     }
