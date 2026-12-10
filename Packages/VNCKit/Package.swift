@@ -34,6 +34,10 @@ let package = Package(
             name: "RFBTests",
             dependencies: ["RFB", "RFBDemoServer"]
         ),
+        .testTarget(
+            name: "ScreenAgentTests",
+            dependencies: ["ScreenAgent", "RFB", "RFBDemoServer"]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )
