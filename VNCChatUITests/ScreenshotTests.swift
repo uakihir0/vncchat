@@ -21,6 +21,19 @@ final class ScreenshotTests: XCTestCase {
 
     @MainActor
     private func capture(_ name: String) {
+        // Multi-display simulators (iPhone Duo): ask the host to grab the right display with
+        // `simctl io --display`, because XCUIScreen only sees the primary (cover) display.
+        if ProcessInfo.processInfo.environment["SCREENSHOT_EXTERNAL"] == "1" {
+            let request = directory.appendingPathComponent("\(prefix)-\(name).request")
+            let image = directory.appendingPathComponent("\(prefix)-\(name).png")
+            try? FileManager.default.removeItem(at: image)
+            FileManager.default.createFile(atPath: request.path, contents: nil)
+            let deadline = Date().addingTimeInterval(30)
+            while !FileManager.default.fileExists(atPath: image.path), Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+            return
+        }
         #if os(macOS)
         // Only the app's frontmost window, never the rest of the desktop.
         guard let window = app?.windows.firstMatch, window.exists else { return }
@@ -34,7 +47,10 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func launch(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-HideTips", "YES", "-ai.mode", "agent"] + arguments
+        app.launchArguments += ["-HideTips", "YES", "-ai.mode", "agent", "-ApplePersistenceIgnoreState", "YES"] + arguments
+        if let appearance = ProcessInfo.processInfo.environment["SCREENSHOT_APPEARANCE"] {
+            app.launchArguments += ["-app.appearance", appearance]
+        }
         app.launch()
         self.app = app
         return app
