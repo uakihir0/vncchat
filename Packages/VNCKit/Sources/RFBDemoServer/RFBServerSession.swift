@@ -1,6 +1,13 @@
 import Foundation
 import RFB
 
+/// Security offered by the demo server.
+public enum DemoSecurity: Sendable, Equatable {
+    case none
+    case vncPassword(String)
+    case appleRemoteDesktop(username: String, password: String)
+}
+
 /// Serves a `DemoDesktop` to a single RFB client over any `RFBTransport`.
 ///
 /// Implements protocol versions 3.3, 3.7 and 3.8 with None or VNC authentication.
@@ -9,7 +16,10 @@ public actor RFBServerSession {
     /// The served desktop. Its layout is constant; read mutable state through `desktopState()`.
     public nonisolated let desktop: DemoDesktop
     private let transport: any RFBTransport
-    private let password: String?
+    private let security: DemoSecurity
+    private let encoder = RectangleEncoder()
+    /// Encodings used for updates, recorded for tests.
+    public private(set) var usedEncodings: Set<RFBEncoding> = []
     private let desktopName: String
     private var buffer: [UInt8] = []
     private var cursor = 0
@@ -24,12 +34,13 @@ public actor RFBServerSession {
         transport: any RFBTransport,
         desktop: DemoDesktop = DemoDesktop(),
         password: String? = nil,
+        security: DemoSecurity? = nil,
         desktopName: String = "VNCChat Demo",
         protocolVersion: String = "RFB 003.008\n"
     ) {
         self.transport = transport
         self.desktop = desktop
-        self.password = password
+        self.security = security ?? password.map(DemoSecurity.vncPassword) ?? .none
         self.desktopName = desktopName
         self.offeredVersion = protocolVersion
     }
@@ -116,34 +127,38 @@ public actor RFBServerSession {
     }
 
     private func sendUpdate(_ rects: [RFBRect]) async throws {
-        var w = ByteWriter(capacity: 4 + rects.reduce(0) { $0 + 12 + $1.area * 4 })
+        let encoding = RectangleEncoder.choose(from: clientEncodings)
+        usedEncodings.insert(encoding)
+        // Split into bands so large updates use several rectangles (exercises multi-rect updates).
+        let bands = rects.flatMap { rect -> [RFBRect] in
+            stride(from: rect.y, to: rect.maxY, by: 256).map {
+                RFBRect(x: rect.x, y: $0, width: rect.width, height: min(256, rect.maxY - $0))
+            }
+        }
+        var w = ByteWriter(capacity: 4 + bands.reduce(0) { $0 + 12 + $1.area * 4 })
         w.u8(0)
         w.zeros(1)
-        w.u16(UInt16(rects.count))
-        for rect in rects {
+        w.u16(UInt16(bands.count))
+        for rect in bands {
             w.u16(UInt16(rect.x))
             w.u16(UInt16(rect.y))
             w.u16(UInt16(rect.width))
             w.u16(UInt16(rect.height))
-            w.s32(RFBEncoding.raw.rawValue)
-            appendRaw(rect, to: &w)
+            w.s32(encoding.rawValue)
+            w.append(try encoder.encode(pixels(in: rect), rect: rect, encoding: encoding))
         }
         try await transport.send(w.data)
     }
 
-    private func appendRaw(_ rect: RFBRect, to w: inout ByteWriter) {
-        var bytes = [UInt8](repeating: 0, count: rect.area * 4)
-        let pixels = desktop.pixels
-        bytes.withUnsafeMutableBytes { dst in
-            pixels.withUnsafeBytes { src in
-                for row in 0..<rect.height {
-                    let s = ((rect.y + row) * desktop.width + rect.x) * 4
-                    dst.baseAddress!.advanced(by: row * rect.width * 4)
-                        .copyMemory(from: src.baseAddress!.advanced(by: s), byteCount: rect.width * 4)
-                }
-            }
+    private func pixels(in rect: RFBRect) -> [UInt32] {
+        var out = [UInt32]()
+        out.reserveCapacity(rect.area)
+        let source = desktop.pixels
+        for row in rect.y..<rect.maxY {
+            let start = row * desktop.width + rect.x
+            out += source[start..<(start + rect.width)]
         }
-        w.append(bytes)
+        return out
     }
 
     // MARK: - Handshake
@@ -154,7 +169,12 @@ public actor RFBServerSession {
         guard reply.hasPrefix("RFB 003."), let minor = Int(reply.dropFirst(8).prefix(3)) else {
             throw RFBError.unsupportedProtocolVersion(reply)
         }
-        let securityType: UInt8 = password == nil ? SecurityType.none.rawValue : SecurityType.vncAuthentication.rawValue
+        let securityType: UInt8
+        switch security {
+        case .none: securityType = SecurityType.none.rawValue
+        case .vncPassword: securityType = SecurityType.vncAuthentication.rawValue
+        case .appleRemoteDesktop: securityType = SecurityType.appleRemoteDesktop.rawValue
+        }
         if minor < 7 {
             var w = ByteWriter()
             w.u32(UInt32(securityType))
@@ -168,7 +188,14 @@ public actor RFBServerSession {
             }
         }
 
-        if let password {
+        switch security {
+        case .appleRemoteDesktop(let username, let password):
+            guard try await verifyAppleRemoteDesktop(username: username, password: password) else {
+                try await sendFailure("Authentication failed", minor: minor)
+                throw RFBError.authenticationFailed("client sent wrong credentials")
+            }
+            try await transport.send(Data([0, 0, 0, 0]))
+        case .vncPassword(let password):
             let challenge = (0..<16).map { _ in UInt8.random(in: 0...255) }
             try await transport.send(Data(challenge))
             let response = try await readBytes(16)
@@ -178,8 +205,8 @@ public actor RFBServerSession {
                 throw RFBError.authenticationFailed("client sent a wrong password")
             }
             try await transport.send(Data([0, 0, 0, 0]))
-        } else if minor >= 8 {
-            try await transport.send(Data([0, 0, 0, 0]))
+        case .none:
+            if minor >= 8 { try await transport.send(Data([0, 0, 0, 0])) }
         }
 
         _ = try await readU8() // ClientInit shared flag
@@ -192,6 +219,42 @@ public actor RFBServerSession {
         w.u32(UInt32(name.count))
         w.append(name)
         try await transport.send(w.data)
+    }
+
+    /// RFC 2409 Oakley group 2 (1024-bit MODP), as used by macOS Screen Sharing.
+    static let ardPrime: [UInt8] = {
+        let hex = "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DD"
+            + "EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED"
+            + "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381FFFFFFFFFFFFFFFF"
+        return stride(from: 0, to: hex.count, by: 2).map {
+            let start = hex.index(hex.startIndex, offsetBy: $0)
+            return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)!
+        }
+    }()
+
+    private func verifyAppleRemoteDesktop(username: String, password: String) async throws -> Bool {
+        let keyLength = Self.ardPrime.count
+        // Reuse the client-side DH math: a "response" to our own parameters yields a key pair.
+        let serverSecret = (0..<keyLength).map { _ in UInt8.random(in: 0...255) }
+        let keyPair = try AppleRemoteDesktopAuthentication.keyPair(generator: [0, 2], prime: Self.ardPrime, privateKey: serverSecret)
+        var w = ByteWriter()
+        w.append([0, 2])
+        w.u16(UInt16(keyLength))
+        w.append(Self.ardPrime)
+        w.append(keyPair.publicKey)
+        try await transport.send(w.data)
+
+        let encrypted = try await readBytes(128)
+        let clientPublicKey = try await readBytes(keyLength)
+        let key = try AppleRemoteDesktopAuthentication.sharedKey(
+            peerPublicKey: clientPublicKey, prime: Self.ardPrime, privateKey: serverSecret
+        )
+        let plain = try AppleRemoteDesktopAuthentication.decrypt(encrypted, key: key)
+        func field(_ offset: Int) -> String {
+            let bytes = plain[offset..<(offset + 64)].prefix { $0 != 0 }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+        return field(0) == username && field(64) == password
     }
 
     private func sendFailure(_ reason: String, minor: Int) async throws {
