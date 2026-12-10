@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
         #expect(desktop.takeDirtyRect() == desktop.bounds)
         #expect(desktop.takeDirtyRect() == nil)
         desktop.handlePointer(x: Int(desktop.checkbox.midX), y: Int(desktop.checkbox.midY), buttons: .left)
-        let dirty = try? #require(desktop.takeDirtyRect())
+        let dirty = desktop.takeDirtyRect()
         #expect(desktop.subscribed)
         #expect(dirty.map { $0.area < desktop.bounds.area / 4 } == true)
     }

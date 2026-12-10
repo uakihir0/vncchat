@@ -51,11 +51,10 @@ import Testing
         client.type("Alice")
         client.click(x: Int(desktop.createButton.midX), y: Int(desktop.createButton.midY))
         await client.flush()
-        try await harness.waitUntilInSync()
-
-        #expect(desktop.name == "Alice")
-        #expect(desktop.accountCreated)
-        #expect(desktop.status == "Welcome, Alice! Your account has been created.")
+        let state = try await harness.waitForState { $0.accountCreated }
+        #expect(state.name == "Alice")
+        #expect(state.accountCreated)
+        #expect(state.status == "Welcome, Alice! Your account has been created.")
         await harness.disconnect()
     }
 
@@ -67,9 +66,9 @@ import Testing
         harness.client.press(KeySym.tab)
         harness.client.type("b@example.com")
         await harness.client.flush()
-        try await harness.waitUntilInSync()
-        #expect(desktop.name == "A")
-        #expect(desktop.email == "b@example.com")
+        let state = try await harness.waitForState { $0.email == "b@example.com" }
+        #expect(state.name == "A")
+        #expect(state.email == "b@example.com")
         await harness.disconnect()
     }
 
@@ -78,7 +77,7 @@ import Testing
         harness.client.sendClipboard("from client")
         await harness.client.flush()
         let events = harness.client.events
-        try await harness.session.sendClipboard("from server")
+        try await harness.session.sendClipboard("from servér")
         var received: String?
         for await event in events {
             if case .clipboard(let text) = event {
@@ -86,7 +85,7 @@ import Testing
                 break
             }
         }
-        #expect(received == "from server")
+        #expect(received == "from servér")
         #expect(await harness.session.receivedClipboard == "from client")
         await harness.disconnect()
     }
@@ -107,6 +106,30 @@ import Testing
             }
         }
         #expect(disconnected)
+    }
+
+    @Test func typesShiftedCharactersAndSingleReturnForCRLF() async throws {
+        let harness = try await DemoHarness.connect()
+        let desktop = harness.session.desktop
+        harness.client.click(x: Int(desktop.nameField.midX), y: Int(desktop.nameField.midY))
+        harness.client.type("Hi! A_b\r\n")
+        await harness.client.flush()
+        let state = try await harness.waitForState { $0.status != nil }
+        #expect(state.name == "Hi! A_b")
+        // Exactly one Return submitted the form.
+        #expect(state.accountCreated)
+        await harness.disconnect()
+    }
+
+    @Test func handshakeTimeoutIsReported() async throws {
+        let (clientTransport, _) = MemoryTransport.pair()
+        let client = RFBClient(transport: clientTransport, configuration: .init(handshakeTimeout: .milliseconds(200)))
+        await #expect(throws: RFBError.timedOut) { try await client.connect() }
+    }
+
+    @Test func rejectsOversizedDesktops() {
+        #expect(RFBClient.isAcceptableSize(width: 7680, height: 4320))
+        #expect(!RFBClient.isAcceptableSize(width: 65_535, height: 65_535))
     }
 
     @Test func userDisconnectEmitsCleanEvent() async throws {
@@ -134,11 +157,9 @@ import Testing
         )
         let info = try await client.connect()
         #expect(info.width == 1280)
-        for await event in client.events {
-            if case .frame(let frame) = event {
-                #expect(frame.width == 1280)
-                break
-            }
+        for await frame in client.frames {
+            #expect(frame.width == 1280)
+            break
         }
         await client.disconnect()
     }

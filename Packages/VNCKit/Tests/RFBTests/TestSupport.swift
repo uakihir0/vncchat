@@ -26,15 +26,13 @@ struct DemoHarness {
         return DemoHarness(client: client, session: session, info: info)
     }
 
-    /// Waits for the next frame event and returns it.
+    /// Waits for the next frame and returns it.
     @discardableResult
     func nextFrame(timeout: Duration = .seconds(5)) async throws -> FrameSnapshot {
         try await withThrowingTaskGroup(of: FrameSnapshot?.self) { group in
-            let events = client.events
+            let frames = client.frames
             group.addTask {
-                for await event in events {
-                    if case .frame(let frame) = event { return frame }
-                }
+                for await frame in frames { return frame }
                 return nil
             }
             group.addTask {
@@ -47,6 +45,22 @@ struct DemoHarness {
             }
             return frame
         }
+    }
+
+    /// Polls until the server desktop state satisfies `predicate`, then until the client has caught up.
+    @discardableResult
+    func waitForState(
+        timeout: Duration = .seconds(5),
+        _ predicate: @Sendable (DemoDesktop.State) -> Bool
+    ) async throws -> DemoDesktop.State {
+        let deadline = ContinuousClock.now + timeout
+        var state = await session.desktopState()
+        while !predicate(state), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+            state = await session.desktopState()
+        }
+        try await waitUntilInSync(timeout: timeout)
+        return state
     }
 
     /// Polls until the client framebuffer matches the server desktop.
