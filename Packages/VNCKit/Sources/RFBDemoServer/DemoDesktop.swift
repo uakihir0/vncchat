@@ -47,6 +47,9 @@ public final class DemoDesktop: @unchecked Sendable {
     private var dirty: RFBRect?
     private var previousButtons: PointerButtons = []
     private var shiftDown = false
+    private var commandDown = false
+    /// The focused field's text is selected; typing replaces it.
+    private var selectionActive = false
 
     // Layout (top-left origin).
     let window = CGRect(x: 240, y: 110, width: 800, height: 520)
@@ -90,9 +93,11 @@ public final class DemoDesktop: @unchecked Sendable {
         guard pressed else { return }
         let point = CGPoint(x: x, y: y)
         mutate {
-            if nameField.contains(point) {
+            selectionActive = false
+            // Clicking a field or its label focuses the field.
+            if nameField.contains(point) || label(for: nameField).contains(point) {
                 focusedField = .name
-            } else if emailField.contains(point) {
+            } else if emailField.contains(point) || label(for: emailField).contains(point) {
                 focusedField = .email
             } else if checkbox.insetBy(dx: -6, dy: -6).contains(point)
                         || CGRect(x: checkbox.maxX, y: checkbox.minY, width: 260, height: checkbox.height).contains(point) {
@@ -122,8 +127,21 @@ public final class DemoDesktop: @unchecked Sendable {
             shiftDown = down
             return
         }
+        if [KeySym.controlLeft, KeySym.controlRight, KeySym.superLeft, KeySym.superRight, KeySym.metaLeft].contains(keysym) {
+            commandDown = down
+            return
+        }
         guard down else { return }
+        if commandDown {
+            // Only select-all is supported as a shortcut.
+            if keysym == UInt32(UInt8(ascii: "a")), focusedField != nil { selectionActive = true }
+            return
+        }
         mutate {
+            if selectionActive, keysym != KeySym.tab, keysym != KeySym.returnKey, keysym != KeySym.escape {
+                editFocused { $0 = "" }
+            }
+            selectionActive = false
             switch keysym {
             case KeySym.tab:
                 focusedField = focusedField == .name ? .email : .name
@@ -144,6 +162,11 @@ public final class DemoDesktop: @unchecked Sendable {
 
     public func setClipboard(_ text: String) {
         clipboard = text
+    }
+
+    /// Area of the text label left of a field.
+    func label(for field: CGRect) -> CGRect {
+        CGRect(x: window.minX + 40, y: field.minY, width: field.minX - window.minX - 50, height: field.height)
     }
 
     static func scalar(for keysym: UInt32) -> Unicode.Scalar? {
@@ -190,18 +213,22 @@ public final class DemoDesktop: @unchecked Sendable {
 
     static func diff(_ a: [UInt32], _ b: [UInt32], width: Int, height: Int) -> RFBRect? {
         var minX = width, minY = height, maxX = -1, maxY = -1
-        for row in 0..<height {
-            let base = row * width
-            var rowMin = -1, rowMax = -1
-            for col in 0..<width where a[base + col] != b[base + col] {
-                if rowMin < 0 { rowMin = col }
-                rowMax = col
-            }
-            if rowMin >= 0 {
-                minY = min(minY, row)
-                maxY = row
-                minX = min(minX, rowMin)
-                maxX = max(maxX, rowMax)
+        a.withUnsafeBufferPointer { pa in
+            b.withUnsafeBufferPointer { pb in
+                let rowBytes = width * MemoryLayout<UInt32>.size
+                for row in 0..<height {
+                    let base = row * width
+                    // Fast path: identical rows are skipped with memcmp.
+                    guard memcmp(pa.baseAddress! + base, pb.baseAddress! + base, rowBytes) != 0 else { continue }
+                    var col = 0
+                    while col < width, pa[base + col] == pb[base + col] { col += 1 }
+                    var end = width - 1
+                    while end > col, pa[base + end] == pb[base + end] { end -= 1 }
+                    minY = min(minY, row)
+                    maxY = row
+                    minX = min(minX, col)
+                    maxX = max(maxX, end)
+                }
             }
         }
         guard maxX >= 0 else { return nil }
