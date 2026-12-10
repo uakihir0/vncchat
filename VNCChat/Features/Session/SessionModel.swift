@@ -72,7 +72,11 @@ final class SessionModel {
         case needsCredentials(message: String?)
         case failed(String)
         case disconnected
+        /// The connection dropped and is being re-established automatically.
+        case reconnecting(attempt: Int, of: Int)
     }
+
+    static let maximumReconnectAttempts = 3
 
     let connection: ConnectionSnapshot
     private(set) var phase: Phase = .idle
@@ -99,6 +103,7 @@ final class SessionModel {
     private var tasks: [Task<Void, Never>] = []
     private var frameTimestamps: [Date] = []
     private var credentials: RFBCredentials
+    private var reconnectAttempt = 0
 
     init(connection: ConnectionSnapshot) {
         self.connection = connection
@@ -116,6 +121,10 @@ final class SessionModel {
     func connect() {
         guard phase != .connecting, phase != .connected else { return }
         phase = .connecting
+        startConnection()
+    }
+
+    private func startConnection() {
         let transport: any RFBTransport
         if connection.isDemo {
             let local = DemoServer.makeLocalTransport()
@@ -152,7 +161,11 @@ final class SessionModel {
         tasks.removeAll()
         self.client = nil
         demoSession = nil
-        if phase == .connected || phase == .connecting { phase = .disconnected }
+        reconnectAttempt = 0
+        switch phase {
+        case .connected, .connecting, .reconnecting: phase = .disconnected
+        default: break
+        }
     }
 
     func retry(username: String? = nil, password: String? = nil, save: Bool = false) {
@@ -176,6 +189,7 @@ final class SessionModel {
         }
         serverInfo = info
         framebufferSize = CGSize(width: info.width, height: info.height)
+        reconnectAttempt = 0
         phase = .connected
         tasks.append(Task { [weak self] in
             for await frame in client.frames {
@@ -205,6 +219,11 @@ final class SessionModel {
     private func didFail(_ error: Error, client failed: RFBClient) {
         guard failed === client else { return }
         client = nil
+        if reconnectAttempt > 0, !Self.isAuthenticationError(error) {
+            scheduleReconnect(after: error)
+            return
+        }
+        reconnectAttempt = 0
         switch error as? RFBError {
         case .authenticationRequired?:
             phase = .needsCredentials(message: nil)
@@ -238,11 +257,37 @@ final class SessionModel {
             if clipboardSyncEnabled { Platform.pasteboardString = text }
         case .disconnected(let error):
             client = nil
-            if let error {
+            if let error, phase == .connected, !connection.isDemo {
+                // Networks blip (Wi-Fi hand-over, sleep): try again before giving up.
+                scheduleReconnect(after: error)
+            } else if let error {
                 phase = .failed(error.localizedDescription)
             } else if phase == .connected {
                 phase = .disconnected
             }
+        }
+    }
+
+    private func scheduleReconnect(after error: Error) {
+        guard reconnectAttempt < Self.maximumReconnectAttempts else {
+            reconnectAttempt = 0
+            phase = .failed(error.localizedDescription)
+            return
+        }
+        reconnectAttempt += 1
+        let attempt = reconnectAttempt
+        phase = .reconnecting(attempt: attempt, of: Self.maximumReconnectAttempts)
+        tasks.append(Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1 << (attempt - 1)))
+            guard let self, case .reconnecting = self.phase, self.reconnectAttempt == attempt else { return }
+            self.startConnection()
+        })
+    }
+
+    private static func isAuthenticationError(_ error: Error) -> Bool {
+        switch error as? RFBError {
+        case .authenticationRequired?, .authenticationFailed?: true
+        default: false
         }
     }
 
