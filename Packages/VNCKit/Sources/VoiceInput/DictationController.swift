@@ -1,13 +1,18 @@
 import AVFoundation
 import Foundation
 import Observation
+import OSLog
 import Speech
+
+private let log = Logger(subsystem: "io.github.uakihir0.vncchat", category: "dictation")
 
 /// Errors shown to the user when dictation can't start.
 public enum DictationError: Error, LocalizedError, Equatable {
     case microphoneDenied
     case unsupportedLanguage(String)
     case noMicrophone
+    case modelUnavailable
+    case simulator
     case failed(String)
 
     public var errorDescription: String? {
@@ -15,6 +20,8 @@ public enum DictationError: Error, LocalizedError, Equatable {
         case .microphoneDenied: "Microphone access is off. Allow it in Settings to dictate."
         case .unsupportedLanguage(let name): "Dictation isn't available for \(name) on this device."
         case .noMicrophone: "No microphone is available."
+        case .modelUnavailable: "The speech model for this language isn't available on this device yet. Check your connection and try again."
+        case .simulator: "Dictation isn't available in the Simulator. Try it on an iPhone, iPad or Mac."
         case .failed(let reason): reason
         }
     }
@@ -80,6 +87,11 @@ public final class DictationController {
         let session = generation
         lastError = nil
         transcript = Transcript()
+        guard !Self.isSimulator else {
+            // SpeechAnalyzer has no live audio formats in the iOS Simulator.
+            fail(.simulator)
+            return
+        }
         state = .preparing("Getting ready…")
         /// Whether this start was stopped or replaced while it was waiting.
         func superseded() -> Bool { generation != session }
@@ -90,10 +102,9 @@ public final class DictationController {
                 throw DictationError.unsupportedLanguage(preferred.localizedString(forIdentifier: preferred.identifier) ?? preferred.identifier)
             }
             let transcriber = DictationTranscriber(locale: locale, preset: .progressiveShortDictation)
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                guard !superseded() else { return }
-                state = .preparing("Downloading the speech model…")
-                try await request.downloadAndInstall()
+            try await Self.ensureModel(for: transcriber, locale: locale) { [weak self] message in
+                guard let self, !superseded() else { return }
+                self.state = .preparing(message)
             }
             guard !superseded() else { return }
             let analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -176,7 +187,7 @@ public final class DictationController {
     }
 
     private func fail(_ error: DictationError) {
-        let wasListening = state == .listening
+        let wasListening = state == .listening || error == .simulator
         lastError = error
         generation += 1
         silenceTask?.cancel()
@@ -247,11 +258,71 @@ public final class DictationController {
         engine.inputNode.removeTap(onBus: 0)
     }
 
+    /// Makes sure the on-device model for `locale` is installed, downloading it when needed.
+    static func ensureModel(for transcriber: DictationTranscriber, locale: Locale,
+                            progress: (String) -> Void = { _ in }) async throws {
+        // Reserving the locale keeps its model available to this app.
+        _ = try? await AssetInventory.reserve(locale: locale)
+        var status = await AssetInventory.status(forModules: [transcriber])
+        log.notice("speech model status for \(locale.identifier, privacy: .public): \(String(describing: status), privacy: .public)")
+        if status == .unsupported { throw DictationError.unsupportedLanguage(locale.identifier) }
+        if status != .installed {
+            progress("Downloading the speech model…")
+            if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                try await request.downloadAndInstall()
+            }
+            status = await AssetInventory.status(forModules: [transcriber])
+            log.notice("speech model status after install: \(String(describing: status), privacy: .public)")
+        }
+        guard status == .installed else { throw DictationError.modelUnavailable }
+    }
+
+    static var isSimulator: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
+
     private static func requestMicrophoneAccess() async -> Bool {
         await AVAudioApplication.requestRecordPermission()
     }
 
     // MARK: Files (tests, imports)
+
+    /// Runs a file through the same path as live dictation (buffers → `AnalyzerInputConverter`
+    /// → streaming `SpeechAnalyzer` with volatile results), so it can be tested without a microphone.
+    static func transcribeStreaming(fileURL: URL, locale preferred: Locale) async throws -> String {
+        guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: preferred) else {
+            throw DictationError.unsupportedLanguage(preferred.identifier)
+        }
+        let transcriber = DictationTranscriber(locale: locale, preset: .progressiveShortDictation)
+        try await ensureModel(for: transcriber, locale: locale)
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        let converter = try await AnalyzerInputConverter.converter(compatibleWith: [transcriber])
+        let (inputs, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        let collector = Task {
+            var transcript = Transcript()
+            for try await result in transcriber.results {
+                transcript.apply(String(result.text.characters), isFinal: result.isFinal)
+            }
+            return transcript.text
+        }
+        try await analyzer.start(inputSequence: inputs)
+        let file = try AVAudioFile(forReading: fileURL)
+        let format = file.processingFormat
+        while file.framePosition < file.length {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 2048) else { break }
+            try file.read(into: buffer)
+            if buffer.frameLength == 0 { break }
+            for input in try converter.convert(buffer, at: nil) { continuation.yield(input) }
+        }
+        for input in try converter.flush() { continuation.yield(input) }
+        continuation.finish()
+        try await analyzer.finalizeAndFinishThroughEndOfInput()
+        return try await collector.value
+    }
 
     /// Transcribes an audio file completely; used by tests.
     public static func transcribe(fileURL: URL, locale preferred: Locale) async throws -> String {
@@ -259,9 +330,7 @@ public final class DictationController {
             throw DictationError.unsupportedLanguage(preferred.identifier)
         }
         let transcriber = DictationTranscriber(locale: locale, preset: .shortDictation)
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            try await request.downloadAndInstall()
-        }
+        try await ensureModel(for: transcriber, locale: locale)
         let collector = Task {
             var transcript = Transcript()
             for try await result in transcriber.results {
