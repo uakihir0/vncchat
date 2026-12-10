@@ -1,34 +1,115 @@
 # VNCChat
 
-A modern VNC (Remote Framebuffer) client for iOS, iPadOS and macOS, built with SwiftUI and Liquid Glass,
-featuring an on-device AI copilot powered by Apple's Foundation Models framework.
+A modern VNC (Remote Framebuffer) client for iPhone, iPad and Mac, built with SwiftUI and Liquid Glass. Its main feature is an **on-device AI assistant** powered by Apple's Foundation Models framework: you can ask it about the remote screen, or ask it to **operate the remote computer for you**.
 
-> Work in progress.
+<p align="center">
+  <img src="docs/screenshots/ipad-agent.jpg" width="32%" alt="Agent completing a task on iPad">
+  <img src="docs/screenshots/ipad-ask.jpg" width="32%" alt="Asking about the screen on iPad">
+  <img src="docs/screenshots/ipad-home.jpg" width="32%" alt="Connection library">
+</p>
+<p align="center">
+  <img src="docs/screenshots/iphone-duo-side-by-side.jpg" width="49%" alt="iPhone Duo side by side">
+  <img src="docs/screenshots/mac-session.jpg" width="49%" alt="macOS session">
+</p>
+
+## Features
+
+### Remote desktop
+- RFB 3.3 / 3.7 / 3.8 (including Apple's `003.889`) over TCP using `Network.framework`.
+- Security: None, VNC password (DES) and **Apple Remote Desktop** (Diffie-Hellman + AES, used by macOS Screen Sharing).
+- Encodings: ZRLE, Tight (with JPEG), Hextile, Zlib, RRE, CopyRect, Raw, plus the DesktopSize, ExtendedDesktopSize, LastRect and Cursor pseudo-encodings. Lossless, balanced and low-bandwidth presets are available.
+- Input:
+  - Direct-touch and trackpad modes, pinch zoom, two-finger scroll.
+  - iPad pointer and trackpad support with the remote cursor shape.
+  - Hardware keyboard and software keyboard.
+  - A glass key bar with sticky ⇧⌃⌥⌘, esc, tab, arrows and F-keys.
+  - Full mouse and keyboard on macOS; shortcuts are forwarded to the remote.
+- Clipboard sync, view-only mode, fit / zoom.
+- Connection library (SwiftData) with Keychain passwords, Bonjour discovery of `_rfb._tcp` servers, `vnc://` links, thumbnails, favorites and search.
+- A built-in **demo desktop** (an interactive fake sign-up app) that works offline.
+
+### AI assistant (Apple Intelligence, iOS / macOS 27)
+- **Ask** – questions about the current screen. The screenshot and the text recognised by Vision are sent to the on-device model, and the answer is streamed.
+- **Agent** – describe a task; the agent clicks and types for you through VNC, following an *Observe → Reason → Act → Verify* loop:
+  - **Observe** – Vision OCR turns the screen into numbered elements (set-of-marks) with positions on a 0–1000 grid, and the screenshot is attached as an image prompt.
+  - **Reason** – a `@Generable` decision per step from `SystemLanguageModel` (or, opt-in, Private Cloud Compute). Each step uses a fresh session, so the context stays small.
+  - **Act** – the app, not the model, validates each action and enforces the policy before sending input. The target is highlighted on screen first.
+  - **Verify** – completion is checked against the visible text after every change. The agent never reports success without evidence.
+- **Safety**:
+  - Clicks on delete / buy / send / install-like targets and destructive shortcuts need your approval.
+  - The agent refuses to type passwords you didn't hand over.
+  - Text on the screen is treated as untrusted (prompt injection).
+  - Stale actions are rejected after a resolution change; step and time limits and loop detection apply.
+- **Human takeover** – touch, click or type at any time and the agent pauses instantly; resume from the pill or the run card.
+- The agent run card shows a live timeline with each step's reasoning and outcome.
+
+### Built for large screens
+- Automatic layouts:
+  - **side by side** on iPad landscape, the unfolded iPhone Duo and Mac;
+  - **top / bottom** on iPad portrait;
+  - a **sheet** on compact iPhones.
+- **iPhone Duo / foldables**: `onHingeChange` (iOS 27.1) switches to top / bottom in laptop posture, and the divider aligns with the hinge using `reservedRegions(kind: .division)`.
+- Draggable divider, a layout picker in the session toolbar, and multiple windows (Mac, and iPad via "Open in New Window").
 
 ## Requirements
 
 - Xcode 27.2 or later
 - iOS / iPadOS 27.0+, macOS 27.0+
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) (only when changing `project.yml`)
+- The assistant needs a device with Apple Intelligence turned on (the vision-capable on-device model). Without it, VNCChat works as a normal VNC client.
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) only when changing `project.yml`.
+
+## Getting started
+
+```sh
+open VNCChat.xcodeproj        # run the VNCChat scheme on an iPad, iPhone or "My Mac"
+```
+
+Tap **Demo Desktop** to try everything without a server. In the assistant, try *"Create an account with the name Alice and the email alice@example.com"*.
+
+To connect to a Mac, enable **System Settings → General → Sharing → Screen Sharing** on that Mac, then add it (or pick it under *Nearby*) and sign in with that Mac's user name and password.
+
+### Demo VNC server
+
+A small server that serves the same demo desktop over TCP, handy for testing other clients or real networking:
+
+```sh
+swift run --package-path Packages/VNCKit vnc-demo-server --port 5901 --password demo123
+# then open vnc://127.0.0.1:5901 in VNCChat (or launch it with -OpenSession vnc://127.0.0.1:5901)
+```
 
 ## Project layout
 
 | Path | Description |
 | --- | --- |
-| `VNCChat/` | SwiftUI app (shared by iOS, iPadOS and macOS) |
-| `Packages/VNCKit/Sources/RFB` | RFB protocol client (handshake, security, encodings, input) |
-| `Packages/VNCKit/Sources/ScreenAgent` | Foundation Models powered screen chat and automation |
-| `Scripts/` | Developer utilities |
+| `VNCChat/App` | App entry, scenes, launch arguments and `vnc://` links |
+| `VNCChat/Features/Home` | Connection library, glass cards, editor |
+| `VNCChat/Features/Session` | Session model, remote screen views (UIKit / AppKit), key bar, adaptive layouts |
+| `VNCChat/Features/Assistant` | Chat panel, agent run timeline, approvals |
+| `Packages/VNCKit/Sources/RFB` | RFB client: transports, handshake, security, decoders, input |
+| `Packages/VNCKit/Sources/ScreenAgent` | OCR observations, action policy, agent runner, Foundation Models integration |
+| `Packages/VNCKit/Sources/RFBDemoServer` | Demo desktop and server (all encodings, VNC / ARD auth) |
+| `Packages/VNCKit/Sources/vnc-demo-server` | Command line demo server |
 
-## Building
+`ScreenAgent` talks to the remote computer only through the `RemoteDesktop` protocol, so the agent loop is unit tested with scripted models against the demo server.
+
+## Testing
 
 ```sh
-xcodegen generate          # regenerate VNCChat.xcodeproj after editing project.yml
-open VNCChat.xcodeproj
-```
-
-Run package tests:
-
-```sh
+# Protocol, decoders, security, demo server, agent loop (scripted models): 79 tests
 swift test --package-path Packages/VNCKit
+
+# Live on-device model: the agent signs up on the demo desktop by itself
+VNCCHAT_LIVE_MODEL=1 swift test --package-path Packages/VNCKit --filter LiveModelTests
+
+# UI tests (home → demo session, assistant panel / sheet and modes)
+xcodebuild test -scheme VNCChat -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)'
 ```
+
+Launch arguments for automation: `-OpenSession demo` or `-OpenSession vnc://host:port`.
+
+## Known limitations
+
+- The macOS Screen Sharing server does not accept connections from the same Mac (loopback); test with another device or the demo server.
+- VeNCrypt / TLS security types and the extended (UTF-8) clipboard are not implemented yet. Non-Latin text is typed with Unicode keysyms.
+- Screenshots sometimes trip the model's safety guardrails; the assistant then falls back to the recognised text.
+- Private Cloud Compute requires the corresponding entitlement and is opt-in in Settings.

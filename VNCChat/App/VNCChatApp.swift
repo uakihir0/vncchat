@@ -28,6 +28,8 @@ struct VNCChatApp: App {
             }
         }
         .modelContainer(container)
+        // `vnc://` links are handled by the main window, which asks before connecting.
+        .handlesExternalEvents(matching: [])
         #if os(macOS)
         .defaultSize(width: 1280, height: 820)
         #endif

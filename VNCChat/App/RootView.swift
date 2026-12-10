@@ -5,6 +5,8 @@ struct RootView: View {
 
     @Environment(\.openWindow) private var openWindow
     @State private var presentedSession: SessionRequest?
+    /// A session requested by a `vnc://` link, waiting for the user's confirmation.
+    @State private var linkRequest: SessionRequest?
 
     var body: some View {
         HomeView()
@@ -25,16 +27,43 @@ struct RootView: View {
             }
             #endif
             .onAppear(perform: openSessionFromLaunchArguments)
+            .onOpenURL { url in
+                // Never connect to a host from a link without asking: links can come from any web page.
+                if let request = SessionRequest(link: url.absoluteString) { linkRequest = request }
+            }
+            .handlesExternalEvents(preferring: ["vnc"], allowing: ["*"])
+            .confirmationDialog(
+                "Connect to \(linkRequest?.displayName ?? "")?",
+                isPresented: Binding(get: { linkRequest != nil }, set: { if !$0 { linkRequest = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Connect") {
+                    if let request = linkRequest { open(request) }
+                    linkRequest = nil
+                }
+                Button("Cancel", role: .cancel) { linkRequest = nil }
+            } message: {
+                Text(presentedSession == nil
+                     ? "A link asked VNCChat to open a remote desktop. Only connect to computers you trust."
+                     : "A link asked VNCChat to open a remote desktop. Your current session will end.")
+            }
     }
 
-    /// `-OpenSession demo` opens the demo desktop at launch (used by UI tests and screenshots).
-    private func openSessionFromLaunchArguments() {
-        guard !Self.didHandleLaunchArguments, UserDefaults.standard.string(forKey: "OpenSession") == "demo" else { return }
-        Self.didHandleLaunchArguments = true
+    private func open(_ request: SessionRequest) {
         #if os(macOS)
-        openWindow(value: SessionRequest.demo)
+        openWindow(value: request)
         #else
-        presentedSession = .demo
+        presentedSession = request
         #endif
+    }
+
+    /// `-OpenSession demo` or `-OpenSession vnc://host:port` opens a session at launch
+    /// (used by UI tests, screenshots and multi-display simulators).
+    private func openSessionFromLaunchArguments() {
+        guard !Self.didHandleLaunchArguments,
+              let link = UserDefaults.standard.string(forKey: "OpenSession"),
+              let request = SessionRequest(link: link) else { return }
+        Self.didHandleLaunchArguments = true
+        open(request)
     }
 }

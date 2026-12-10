@@ -48,6 +48,17 @@ struct ConnectionSnapshot: Sendable, Hashable {
     }
 
     static let demo = ConnectionSnapshot(demo: ())
+
+    /// An unsaved server opened from a link.
+    static func adHoc(host: String, port: Int, username: String) -> ConnectionSnapshot {
+        var snapshot = ConnectionSnapshot(demo: ())
+        snapshot.name = SessionRequest.address(host: host, port: port, username: username).displayName
+        snapshot.host = host
+        snapshot.port = port
+        snapshot.username = username
+        snapshot.isDemo = false
+        return snapshot
+    }
 }
 
 /// Drives one remote desktop session for the UI.
