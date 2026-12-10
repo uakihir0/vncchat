@@ -281,6 +281,9 @@ final class AssistantModel {
     }
 
     private func finish(_ run: AgentRunState, with outcome: AgentRunner.Outcome) {
+        #if DEBUG && os(macOS)
+        NotificationCenter.default.post(name: .tourAgentFinished, object: nil)
+        #endif
         // A run the user stopped (or that ended with the session) is not a failure worth a buzz.
         if case .stopped = outcome, stopRequested {
             stopRequested = false

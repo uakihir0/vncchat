@@ -61,4 +61,13 @@ struct LiveSpeechTests {
         print("ja: \(text)")
         #expect(text.contains("メモ"))
     }
+
+    @Test func streamsLikeLiveDictation() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("vncchat-stream.wav")
+        try speak("Click the Create Account button.", voice: "Samantha", to: url)
+        let text = try await DictationController.transcribeStreaming(fileURL: url, locale: Locale(identifier: "en-US"))
+        print("stream: \(text)")
+        #expect(text.localizedCaseInsensitiveContains("click"))
+        #expect(text.localizedCaseInsensitiveContains("button"))
+    }
 }

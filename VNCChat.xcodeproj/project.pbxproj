@@ -28,6 +28,7 @@
 		73DED727FD34DF83BB820C50 /* VNCChatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22A729C5B0CD4B75380B8F6 /* VNCChatApp.swift */; };
 		80156CD01A39CD4A4B94A40C /* ChatMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E31BE45E740CBA6449D340 /* ChatMessage.swift */; };
 		8C82D0D39C874780E0238DE4 /* RemoteScreenView+iOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C41DA148D38138BFD5C75F4 /* RemoteScreenView+iOS.swift */; };
+		8D1BCA6134D4DBDF3FBB84FE /* ScreenshotTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85F3C5CCB94DC0F8203273C9 /* ScreenshotTour.swift */; };
 		9CC07AB94E4D29D6DB5592BB /* ConnectionEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 281A12F66B46E4EF32B62A37 /* ConnectionEditorView.swift */; };
 		A0DBB67FA000850A1691B552 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C72E46BD05344255D0629B1D /* HomeView.swift */; };
 		A45DDC0CA39CFDBF5E9E195B /* SessionRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DA59B2772F8AC3BB737D64D /* SessionRequest.swift */; };
@@ -74,6 +75,7 @@
 		782F280B1B1BD8E648D110E0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		79F6E8EA0434D06DA83686C8 /* RemoteScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteScreen.swift; sourceTree = "<group>"; };
 		7A56019120300BD665428CF0 /* OpenSessionAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenSessionAction.swift; sourceTree = "<group>"; };
+		85F3C5CCB94DC0F8203273C9 /* ScreenshotTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTour.swift; sourceTree = "<group>"; };
 		8C14B909223950B6EDEF36A7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8CFC97B4E74B64B1D34CA08C /* KeyBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyBar.swift; sourceTree = "<group>"; };
 		956F60DAE8F11AC02B5FC312 /* VNCChat-macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "VNCChat-macOS.entitlements"; sourceTree = "<group>"; };
@@ -186,6 +188,7 @@
 				134BD7B63740EBE26009ABF4 /* AppSettings.swift */,
 				7A56019120300BD665428CF0 /* OpenSessionAction.swift */,
 				51A81428B353086157D86592 /* PlatformSupport.swift */,
+				85F3C5CCB94DC0F8203273C9 /* ScreenshotTour.swift */,
 				CEB6EF44D522A7EEA272CBB5 /* Theme.swift */,
 			);
 			path = Shared;
@@ -406,6 +409,7 @@
 				3CB2E69C0AEE5BB88FF77888 /* RemoteScreenView+macOS.swift in Sources */,
 				B2C1571622AE4990E9DF57D6 /* RootView.swift in Sources */,
 				FAF267E3EBE5CD9509BEE033 /* ScreenGeometry.swift in Sources */,
+				8D1BCA6134D4DBDF3FBB84FE /* ScreenshotTour.swift in Sources */,
 				CFF367AC386F43C421204EAA /* SessionContainer.swift in Sources */,
 				4CDD7E1B25CCC591E7FA4D45 /* SessionHelp.swift in Sources */,
 				BAA4763832D4E33F1B211DF8 /* SessionLayout.swift in Sources */,
