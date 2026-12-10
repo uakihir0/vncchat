@@ -20,6 +20,10 @@ final class OnceFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var fired = false
 
+    var hasFired: Bool {
+        lock.withLock { fired }
+    }
+
     /// Returns `true` the first time it is called.
     func fire() -> Bool {
         lock.lock()

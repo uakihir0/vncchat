@@ -50,6 +50,20 @@ extension RFBClient {
         return Array(buffer[cursor..<(cursor + count)])
     }
 
+    /// Consumes `count` bytes without accumulating them in the buffer.
+    func discard(_ count: Int) async throws {
+        var remaining = count
+        while remaining > 0 {
+            if cursor == buffer.count {
+                compactBuffer()
+                buffer.append(contentsOf: try await transport.receive())
+            }
+            let available = min(remaining, buffer.count - cursor)
+            cursor += available
+            remaining -= available
+        }
+    }
+
     func skip(_ count: Int) async throws {
         guard count > 0 else { return }
         try await fill(count)

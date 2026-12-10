@@ -55,11 +55,19 @@ extension RFBClient {
     }
 
     /// Types text by sending a key press per character.
+    ///
+    /// Characters that need Shift on a US layout are wrapped in Shift down/up, because
+    /// some servers (notably Apple Screen Sharing) map keysyms to physical keys.
     public nonisolated func type(_ text: String) {
-        for scalar in text.unicodeScalars {
-            let keysym = KeySym.character(scalar)
-            send(.key(keysym: keysym, down: true))
-            send(.key(keysym: keysym, down: false))
+        for character in text {
+            if character.isNewline {
+                // "\r\n" is a single Character; always produce exactly one Return.
+                press(KeySym.returnKey)
+                continue
+            }
+            for scalar in character.unicodeScalars {
+                press(KeySym.character(scalar), modifiers: KeySym.requiresShift(scalar) ? [.shift] : [])
+            }
         }
     }
 

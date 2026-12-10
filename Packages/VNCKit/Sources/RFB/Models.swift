@@ -42,7 +42,6 @@ public struct RemoteCursor: @unchecked Sendable {
 
 /// Events emitted by `RFBClient` while a session is running.
 public enum RFBEvent: Sendable {
-    case frame(FrameSnapshot)
     case desktopResized(width: Int, height: Int)
     case cursor(RemoteCursor)
     case bell

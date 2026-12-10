@@ -44,8 +44,12 @@ public actor RFBClient {
 
     enum State { case idle, connecting, running, closed }
 
+    /// Session events (resize, cursor, clipboard, bell, disconnect). Never dropped.
     public nonisolated let events: AsyncStream<RFBEvent>
     private nonisolated let eventContinuation: AsyncStream<RFBEvent>.Continuation
+    /// Framebuffer snapshots. Only the newest frame is buffered, so a slow consumer skips frames.
+    public nonisolated let frames: AsyncStream<FrameSnapshot>
+    private nonisolated let frameContinuation: AsyncStream<FrameSnapshot>.Continuation
     private nonisolated let inputContinuation: AsyncStream<RFBInputEvent>.Continuation
     private let inputStream: AsyncStream<RFBInputEvent>
 
@@ -69,7 +73,8 @@ public actor RFBClient {
     public init(transport: any RFBTransport, configuration: Configuration = .init()) {
         self.transport = transport
         self.configuration = configuration
-        (events, eventContinuation) = AsyncStream.makeStream(of: RFBEvent.self, bufferingPolicy: .bufferingNewest(32))
+        (events, eventContinuation) = AsyncStream.makeStream(of: RFBEvent.self)
+        (frames, frameContinuation) = AsyncStream.makeStream(of: FrameSnapshot.self, bufferingPolicy: .bufferingNewest(1))
         (inputStream, inputContinuation) = AsyncStream.makeStream(of: RFBInputEvent.self)
     }
 
@@ -120,6 +125,7 @@ public actor RFBClient {
         readTask?.cancel()
         if emit { eventContinuation.yield(.disconnected(error)) }
         eventContinuation.finish()
+        frameContinuation.finish()
     }
 
     // MARK: - Input
@@ -131,7 +137,7 @@ public actor RFBClient {
 
     /// Waits until all previously queued input events have been written.
     public func flush() async {
-        guard state == .running else { return }
+        guard state != .closed else { return }
         await withCheckedContinuation { continuation in
             if case .terminated = inputContinuation.yield(.flush(continuation)) {
                 continuation.resume()
@@ -198,6 +204,9 @@ public actor RFBClient {
         let nameBytes = try await readBytes(nameLength)
         let name = String(bytes: nameBytes, encoding: .utf8) ?? String(bytes: nameBytes, encoding: .isoLatin1) ?? ""
 
+        guard Self.isAcceptableSize(width: width, height: height) else {
+            throw RFBError.protocolViolation("unsupported desktop size \(width)x\(height)")
+        }
         framebuffer = Framebuffer(width: width, height: height)
         return ServerInfo(
             name: name, width: width, height: height, pixelFormat: pixelFormat,
@@ -317,12 +326,12 @@ public actor RFBClient {
             case .lastRect:
                 break rects
             case .desktopSize:
-                resizeFramebuffer(width: rect.width, height: rect.height)
+                try resizeFramebuffer(width: rect.width, height: rect.height)
             case .extendedDesktopSize:
                 let screens = Int(try await readU8())
                 try await skip(3 + screens * 16)
                 // y carries the status code; only successful changes resize.
-                if rect.y == 0 { resizeFramebuffer(width: rect.width, height: rect.height) }
+                if rect.y == 0 { try resizeFramebuffer(width: rect.width, height: rect.height) }
             case .cursor:
                 try await decodeCursor(rect)
             default:
@@ -360,7 +369,19 @@ public actor RFBClient {
         cursor += length
     }
 
+    /// Largest framebuffer the client accepts (protects against hostile servers).
+    static let maximumDimension = 16_384
+    static let maximumPixelCount = 64 * 1024 * 1024
+    static let maximumCursorDimension = 512
+
+    static func isAcceptableSize(width: Int, height: Int) -> Bool {
+        width <= maximumDimension && height <= maximumDimension && width * height <= maximumPixelCount
+    }
+
     private func decodeCursor(_ rect: RFBRect) async throws {
+        guard rect.width <= Self.maximumCursorDimension, rect.height <= Self.maximumCursorDimension else {
+            throw RFBError.protocolViolation("cursor too large (\(rect.width)x\(rect.height))")
+        }
         let pixelBytes = try await readBytes(rect.area * 4)
         let maskBytes = try await readBytes(((rect.width + 7) / 8) * rect.height)
         eventContinuation.yield(.cursor(Self.makeCursor(rect: rect, pixels: pixelBytes, mask: maskBytes)))
@@ -393,8 +414,11 @@ public actor RFBClient {
         return RemoteCursor(image: image, hotspotX: rect.x, hotspotY: rect.y)
     }
 
-    private func resizeFramebuffer(width: Int, height: Int) {
+    private func resizeFramebuffer(width: Int, height: Int) throws {
         guard width > 0, height > 0, width != framebuffer.width || height != framebuffer.height else { return }
+        guard Self.isAcceptableSize(width: width, height: height) else {
+            throw RFBError.protocolViolation("unsupported desktop size \(width)x\(height)")
+        }
         framebuffer.resize(width: width, height: height)
         serverInfo?.width = width
         serverInfo?.height = height
@@ -405,7 +429,7 @@ public actor RFBClient {
     private func emitFrame() {
         guard !dirtyRects.isEmpty || frameSequence == 0, let image = framebuffer.makeImage() else { return }
         frameSequence += 1
-        eventContinuation.yield(.frame(FrameSnapshot(image: image, dirtyRects: dirtyRects, sequence: frameSequence)))
+        frameContinuation.yield(FrameSnapshot(image: image, dirtyRects: dirtyRects, sequence: frameSequence))
         dirtyRects.removeAll(keepingCapacity: true)
     }
 
@@ -416,15 +440,20 @@ public actor RFBClient {
         try await skip(count * 6)
     }
 
+    static let maximumClipboardLength: UInt32 = 16 << 20
+
     private func handleServerCutText() async throws {
         try await skip(3)
         let length = Int32(bitPattern: try await readU32())
         if length < 0 {
-            // Extended clipboard pseudo-message; not negotiated, so just skip it.
-            try await skip(Int(length.magnitude))
+            // Extended clipboard pseudo-message; not negotiated, so just discard it.
+            guard length.magnitude <= Self.maximumClipboardLength else {
+                throw RFBError.protocolViolation("clipboard too large")
+            }
+            try await discard(Int(length.magnitude))
             return
         }
-        guard length <= 16 << 20 else { throw RFBError.protocolViolation("clipboard too large") }
+        guard length <= Self.maximumClipboardLength else { throw RFBError.protocolViolation("clipboard too large") }
         let bytes = try await readBytes(Int(length))
         if let text = String(bytes: bytes, encoding: .isoLatin1) {
             eventContinuation.yield(.clipboard(text))
@@ -438,15 +467,23 @@ func withTimeout<T: Sendable>(
     onTimeout: @escaping @Sendable () -> Void,
     operation: @escaping @Sendable () async throws -> T
 ) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask { try await operation() }
-        group.addTask {
-            try await Task.sleep(for: duration)
-            onTimeout()
-            throw RFBError.timedOut
+    let didTimeOut = OnceFlag()
+    do {
+        return try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(for: duration)
+                _ = didTimeOut.fire()
+                onTimeout()
+                throw RFBError.timedOut
+            }
+            defer { group.cancelAll() }
+            guard let result = try await group.next() else { throw RFBError.cancelled }
+            return result
         }
-        defer { group.cancelAll() }
-        guard let result = try await group.next() else { throw RFBError.cancelled }
-        return result
+    } catch {
+        // The timeout handler usually makes the operation fail first; report the real cause.
+        if didTimeOut.hasFired { throw RFBError.timedOut }
+        throw error
     }
 }
