@@ -28,6 +28,7 @@
 /* Begin PBXFileReference section */
 		42DF30F49455FF022CDC33E2 /* LaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>"; };
 		4FFD62DC1A2D4C4AD24680F9 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		8C14B909223950B6EDEF36A7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		956F60DAE8F11AC02B5FC312 /* VNCChat-macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "VNCChat-macOS.entitlements"; sourceTree = "<group>"; };
 		965B67EF6513D5499890A297 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A74AB963AF34EC083AC6662D /* VNCChatUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = VNCChatUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -81,6 +82,7 @@
 			isa = PBXGroup;
 			children = (
 				965B67EF6513D5499890A297 /* Assets.xcassets */,
+				8C14B909223950B6EDEF36A7 /* Info.plist */,
 				956F60DAE8F11AC02B5FC312 /* VNCChat-macOS.entitlements */,
 			);
 			path = Resources;
@@ -313,9 +315,9 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = VNCChat/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = VNCChat;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSBonjourServices = _rfb._tcp;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "VNCChat connects to VNC servers and discovers screen sharing hosts on your local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -451,9 +453,9 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = VNCChat/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = VNCChat;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSBonjourServices = _rfb._tcp;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "VNCChat connects to VNC servers and discovers screen sharing hosts on your local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
