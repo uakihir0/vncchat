@@ -3,14 +3,23 @@
 A modern VNC (Remote Framebuffer) client for iPhone, iPad and Mac, built with SwiftUI and Liquid Glass. Its main feature is an **on-device AI assistant** powered by Apple's Foundation Models framework: you can ask it about the remote screen, or ask it to **operate the remote computer for you**.
 
 <p align="center">
-  <img src="docs/screenshots/ipad-agent.jpg" width="32%" alt="Agent completing a task on iPad">
-  <img src="docs/screenshots/ipad-ask.jpg" width="32%" alt="Asking about the screen on iPad">
-  <img src="docs/screenshots/ipad-home.jpg" width="32%" alt="Connection library">
+  <img src="docs/screenshots/ipad/07-agent-done.webp" width="32%" alt="The agent finished a task and verified the result">
+  <img src="docs/screenshots/ipad/08-ask.webp" width="32%" alt="Asking about the remote screen">
+  <img src="docs/screenshots/ipad/01-library.webp" width="32%" alt="Connection library">
 </p>
 <p align="center">
-  <img src="docs/screenshots/iphone-duo-side-by-side.jpg" width="49%" alt="iPhone Duo side by side">
-  <img src="docs/screenshots/mac-session.jpg" width="49%" alt="macOS session">
+  <img src="docs/screenshots/iphone-duo/06-agent-running.webp" width="49%" alt="iPhone Duo, side by side">
+  <img src="docs/screenshots/mac/02-session.webp" width="49%" alt="Mac session">
 </p>
+<p align="center">
+  <img src="docs/screenshots/iphone/05-assistant-agent.webp" width="19%" alt="iPhone assistant sheet">
+  <img src="docs/screenshots/iphone/09-approval.webp" width="19%" alt="Approval">
+  <img src="docs/screenshots/iphone/10-gestures.webp" width="19%" alt="Gestures and shortcuts">
+  <img src="docs/screenshots/iphone/15-quick-connect.webp" width="19%" alt="Quick connect">
+  <img src="docs/screenshots/iphone/12-sign-in.webp" width="19%" alt="Sign in">
+</p>
+
+More in the [screenshot gallery](docs/screenshots/README.md) (iPad light / dark, iPhone, iPhone Duo, Mac).
 
 ## Features
 
@@ -101,11 +110,19 @@ swift test --package-path Packages/VNCKit
 # Live on-device model: the agent signs up on the demo desktop by itself
 VNCCHAT_LIVE_MODEL=1 swift test --package-path Packages/VNCKit --filter LiveModelTests
 
-# UI tests (home → demo session, assistant panel / sheet and modes)
+# UI tests (home → demo session, assistant panel / sheet and modes, quick connect, gesture guide)
 xcodebuild test -scheme VNCChat -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)'
 ```
 
-Launch arguments for automation: `-OpenSession demo` or `-OpenSession vnc://host:port`.
+Launch arguments for automation: `-OpenSession demo` or `-OpenSession vnc://host:port`, `-HideTips YES`.
+
+Regenerate the screenshots (needs `vnc-demo-server --port 5901 --password demo123` running for the sign-in shot):
+
+```sh
+TEST_RUNNER_SCREENSHOT_DIR=/tmp/shots TEST_RUNNER_SCREENSHOT_PREFIX=ipad \
+  xcodebuild test -scheme VNCChat -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' \
+  -only-testing:VNCChatUITests/ScreenshotTests
+```
 
 ## Known limitations
 
