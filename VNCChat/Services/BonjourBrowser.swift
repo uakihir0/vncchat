@@ -32,7 +32,9 @@ final class BonjourBrowser {
         browser.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
                 switch state {
-                case .ready: self?.isBrowsing = true
+                case .ready:
+                    self?.isBrowsing = true
+                    self?.errorMessage = nil
                 case .failed(let error), .waiting(let error):
                     self?.isBrowsing = false
                     self?.errorMessage = error.localizedDescription

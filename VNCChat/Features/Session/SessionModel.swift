@@ -12,6 +12,7 @@ struct ConnectionSnapshot: Sendable, Hashable {
     var host: String
     var port: Int
     var bonjourName: String?
+    var bonjourDomain: String
     var username: String
     var quality: StreamQuality
     var shared: Bool
@@ -24,6 +25,7 @@ struct ConnectionSnapshot: Sendable, Hashable {
         host = profile.host
         port = profile.port
         bonjourName = profile.bonjourName
+        bonjourDomain = profile.bonjourDomain ?? "local."
         username = profile.username
         quality = profile.quality
         shared = profile.shared
@@ -37,6 +39,7 @@ struct ConnectionSnapshot: Sendable, Hashable {
         host = "demo"
         port = 0
         bonjourName = nil
+        bonjourDomain = "local."
         username = ""
         quality = .lossless
         shared = true
@@ -100,7 +103,7 @@ final class SessionModel {
             demoSession = local.session
             transport = local.transport
         } else if connection.host.isEmpty, let service = connection.bonjourName {
-            transport = NetworkTransport(endpoint: .service(name: service, type: "_rfb._tcp", domain: "local.", interface: nil))
+            transport = NetworkTransport(endpoint: .service(name: service, type: "_rfb._tcp", domain: connection.bonjourDomain, interface: nil))
         } else {
             transport = NetworkTransport(host: connection.host, port: UInt16(clamping: connection.port))
         }
@@ -118,7 +121,7 @@ final class SessionModel {
                 let info = try await client.connect()
                 self?.didConnect(info, client: client)
             } catch {
-                self?.didFail(error)
+                self?.didFail(error, client: client)
             }
         })
     }
@@ -147,6 +150,11 @@ final class SessionModel {
     var currentUsername: String { credentials.username }
 
     private func didConnect(_ info: ServerInfo, client: RFBClient) {
+        // Ignore results from a client the user already closed.
+        guard client === self.client else {
+            Task { await client.disconnect() }
+            return
+        }
         serverInfo = info
         framebufferSize = CGSize(width: info.width, height: info.height)
         phase = .connected
@@ -160,9 +168,23 @@ final class SessionModel {
                 self?.handle(event)
             }
         })
+        tasks.append(Task { [weak self] in
+            // Let the fps readout decay to zero when the screen stops changing.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                self?.updateFrameRate()
+            }
+        })
     }
 
-    private func didFail(_ error: Error) {
+    private func updateFrameRate() {
+        let now = Date()
+        frameTimestamps.removeAll { now.timeIntervalSince($0) > 1 }
+        framesPerSecond = Double(frameTimestamps.count)
+    }
+
+    private func didFail(_ error: Error, client failed: RFBClient) {
+        guard failed === client else { return }
         client = nil
         switch error as? RFBError {
         case .authenticationRequired?:

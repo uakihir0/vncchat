@@ -33,9 +33,13 @@ struct SessionView: View {
                 message: credentialsMessage,
                 canSave: model.connection.id != nil,
                 initialUsername: model.currentUsername,
-                onSubmit: { username, password, save in model.retry(username: username, password: password, save: save) },
+                onSubmit: { username, password, save in
+                    if save { profile?.username = username }
+                    model.retry(username: username, password: password, save: save)
+                },
                 onCancel: close
             )
+            .interactiveDismissDisabled()
         }
         .task {
             model.clipboardSyncEnabled = clipboardSync

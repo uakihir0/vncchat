@@ -77,7 +77,9 @@ struct CredentialsSheet: View {
             username = initialUsername
             focused = .password
         }
+        #if os(macOS)
         .frame(minWidth: 360, minHeight: 420)
+        #endif
     }
 
     private func submit() {

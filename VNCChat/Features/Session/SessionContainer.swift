@@ -13,7 +13,7 @@ struct SessionContainer: View {
         Group {
             if let model {
                 SessionView(model: model, onClose: onClose)
-            } else if case .saved = request, profile == nil, !profiles.isEmpty {
+            } else if case .saved = request, profile == nil {
                 ContentUnavailableView("Connection Not Found", systemImage: "questionmark.square.dashed",
                                        description: Text("This connection was deleted."))
             } else {

@@ -12,6 +12,8 @@ final class ConnectionProfile {
     var port: Int = 5900
     /// Bonjour service name (`_rfb._tcp`) used when `host` is empty.
     var bonjourName: String?
+    /// Bonjour domain the service was found in (usually "local.").
+    var bonjourDomain: String?
     var username: String = ""
     var qualityRaw: String = StreamQuality.lossless.rawValue
     var shared: Bool = true

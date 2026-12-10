@@ -60,14 +60,22 @@ struct HomeView: View {
                     .tag(Filter.recent)
             }
             Section("Nearby") {
-                if browser.services.isEmpty {
+                if let error = browser.errorMessage, !browser.isBrowsing {
+                    Label {
+                        Text("Can't search the local network. Allow Local Network access in Settings. (\(error))")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle")
+                    }
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                } else if browser.services.isEmpty {
                     Label(browser.isBrowsing ? "Searching…" : "No servers found", systemImage: "antenna.radiowaves.left.and.right")
                         .foregroundStyle(.secondary)
                         .font(.callout)
                 }
                 ForEach(browser.services) { service in
                     Button {
-                        editor = .new(name: service.name, bonjourName: service.name)
+                        editor = .new(name: service.name, bonjourName: service.name, bonjourDomain: service.domain)
                     } label: {
                         Label(service.name, systemImage: "desktopcomputer")
                     }

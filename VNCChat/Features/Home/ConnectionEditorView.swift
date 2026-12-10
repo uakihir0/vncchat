@@ -5,12 +5,12 @@ import SwiftUI
 /// Creates or edits a saved connection.
 struct ConnectionEditorView: View {
     enum Mode: Identifiable {
-        case new(host: String = "", name: String = "", bonjourName: String? = nil)
+        case new(host: String = "", name: String = "", bonjourName: String? = nil, bonjourDomain: String? = nil)
         case edit(ConnectionProfile)
 
         var id: String {
             switch self {
-            case .new(let host, let name, let bonjour): "new-\(host)-\(name)-\(bonjour ?? "")"
+            case .new(let host, let name, let bonjour, _): "new-\(host)-\(name)-\(bonjour ?? "")"
             case .edit(let profile): profile.id.uuidString
             }
         }
@@ -26,6 +26,7 @@ struct ConnectionEditorView: View {
     @State private var host = ""
     @State private var port = 5900
     @State private var bonjourName: String?
+    @State private var bonjourDomain: String?
     @State private var username = ""
     @State private var password = ""
     @State private var quality = StreamQuality.lossless
@@ -101,7 +102,9 @@ struct ConnectionEditorView: View {
                 }
             }
         }
+        #if os(macOS)
         .frame(minWidth: 420, minHeight: 520)
+        #endif
         .onAppear(perform: load)
     }
 
@@ -111,21 +114,25 @@ struct ConnectionEditorView: View {
 
     private var isValid: Bool {
         let trimmed = host.trimmingCharacters(in: .whitespaces)
-        return (!trimmed.isEmpty || bonjourName != nil) && (1...65535).contains(port)
+        guard !trimmed.isEmpty || bonjourName != nil else { return false }
+        let (_, parsedPort) = Self.parse(host: trimmed, defaultPort: port)
+        return (1...65535).contains(parsedPort)
     }
 
     private func load() {
         switch mode {
-        case .new(let host, let name, let bonjour):
+        case .new(let host, let name, let bonjour, let domain):
             self.host = host
             self.name = name
             self.bonjourName = bonjour
+            self.bonjourDomain = domain
             self.colorIndex = Int.random(in: 0..<ConnectionProfile.palette.count)
         case .edit(let profile):
             name = profile.name
             host = profile.host
             port = profile.port
             bonjourName = profile.bonjourName
+            bonjourDomain = profile.bonjourDomain
             username = profile.username
             password = CredentialStore.password(for: profile.id) ?? ""
             quality = profile.quality
@@ -149,6 +156,7 @@ struct ConnectionEditorView: View {
         profile.host = parsedHost
         profile.port = parsedPort
         profile.bonjourName = bonjourName
+        profile.bonjourDomain = bonjourName == nil ? nil : bonjourDomain
         profile.username = username
         profile.quality = quality
         profile.shared = shared
