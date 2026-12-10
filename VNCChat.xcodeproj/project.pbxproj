@@ -32,6 +32,7 @@
 		A45DDC0CA39CFDBF5E9E195B /* SessionRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DA59B2772F8AC3BB737D64D /* SessionRequest.swift */; };
 		B2C1571622AE4990E9DF57D6 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FFD62DC1A2D4C4AD24680F9 /* RootView.swift */; };
 		BAA4763832D4E33F1B211DF8 /* SessionLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C41DBA0C9C41967B08BFB3E5 /* SessionLayout.swift */; };
+		CCEB342823AC9FBC95D27454 /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77410CE33AC8C8294DDF6017 /* ScreenshotTests.swift */; };
 		CE41D4122C054270EF18EF21 /* RFB in Frameworks */ = {isa = PBXBuildFile; productRef = 6D7F871922E3B0B8630DA676 /* RFB */; };
 		CFD5597BAB464AD01773CE00 /* RemoteScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F6E8EA0434D06DA83686C8 /* RemoteScreen.swift */; };
 		CFF367AC386F43C421204EAA /* SessionContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C203946457F3F4A32A79D807 /* SessionContainer.swift */; };
@@ -68,6 +69,7 @@
 		5463BB5EF8E8B8A4390E5BBE /* ConnectionCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionCard.swift; sourceTree = "<group>"; };
 		5686075166140AEE80D9386B /* CredentialsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialsSheet.swift; sourceTree = "<group>"; };
 		64DD691A48712868D30ED8E7 /* ChatPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPanel.swift; sourceTree = "<group>"; };
+		77410CE33AC8C8294DDF6017 /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
 		782F280B1B1BD8E648D110E0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		79F6E8EA0434D06DA83686C8 /* RemoteScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteScreen.swift; sourceTree = "<group>"; };
 		7A56019120300BD665428CF0 /* OpenSessionAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenSessionAction.swift; sourceTree = "<group>"; };
@@ -191,6 +193,7 @@
 			isa = PBXGroup;
 			children = (
 				42DF30F49455FF022CDC33E2 /* LaunchTests.swift */,
+				77410CE33AC8C8294DDF6017 /* ScreenshotTests.swift */,
 			);
 			path = VNCChatUITests;
 			sourceTree = "<group>";
@@ -372,6 +375,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5EC4CF48E8A11BDA4DCE45D6 /* LaunchTests.swift in Sources */,
+				CCEB342823AC9FBC95D27454 /* ScreenshotTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

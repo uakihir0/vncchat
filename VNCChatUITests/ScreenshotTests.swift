@@ -34,7 +34,7 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func launch(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += arguments
+        app.launchArguments += ["-HideTips", "YES", "-ai.mode", "agent"] + arguments
         app.launch()
         self.app = app
         return app
@@ -125,6 +125,32 @@ final class ScreenshotTests: XCTestCase {
         sleep(1)
         capture("09-approval")
         app.buttons["Don't Allow"].tap()
+    }
+
+    @MainActor
+    func test5_GuideAndQuickConnect() {
+        let app = launch(["-OpenSession", "demo"])
+        waitForSession(app)
+        if app.buttons["Gestures and shortcuts"].exists {
+            app.buttons["Gestures and shortcuts"].tap()
+        } else if app.buttons["More"].exists {
+            app.buttons["More"].tap()
+            app.buttons["Gestures & Shortcuts"].tap()
+        }
+        if app.navigationBars["Gestures & Shortcuts"].waitForExistence(timeout: 5) {
+            sleep(1)
+            capture("10-gestures")
+        }
+        app.terminate()
+
+        let home = launch()
+        let search = home.searchFields.firstMatch
+        guard search.waitForExistence(timeout: 10) else { return }
+        search.tap()
+        search.typeText("192.168.1.20")
+        _ = home.staticTexts["Connect to 192.168.1.20"].waitForExistence(timeout: 5)
+        sleep(1)
+        capture("15-quick-connect")
     }
 
     @MainActor
