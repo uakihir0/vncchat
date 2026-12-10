@@ -1,4 +1,4 @@
-// Copy to Config/Signing.local.xcconfig (git-ignored) and fill in your team.
+// Copy to local/Signing.xcconfig (git-ignored) and fill in your team.
 // Find the team ID in Xcode → Settings → Accounts, or developer.apple.com → Membership.
 
 DEVELOPMENT_TEAM = ABCDE12345
