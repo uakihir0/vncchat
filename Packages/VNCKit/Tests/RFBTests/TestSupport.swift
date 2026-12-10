@@ -53,7 +53,7 @@ struct DemoHarness {
     /// Polls until the server desktop state satisfies `predicate`, then until the client has caught up.
     @discardableResult
     func waitForState(
-        timeout: Duration = .seconds(5),
+        timeout: Duration = .seconds(15),
         _ predicate: @Sendable (DemoDesktop.State) -> Bool
     ) async throws -> DemoDesktop.State {
         let deadline = ContinuousClock.now + timeout

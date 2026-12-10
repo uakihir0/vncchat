@@ -47,6 +47,10 @@ public final class DemoDesktop: @unchecked Sendable {
     private var dirty: RFBRect?
     private var previousButtons: PointerButtons = []
     private var shiftDown = false
+    private var heldShortcutModifiers: Set<UInt32> = []
+    private var lastClick: (point: CGPoint, time: Date, count: Int)?
+    /// The focused field's text is selected; typing replaces it.
+    private var selectionActive = false
 
     // Layout (top-left origin).
     let window = CGRect(x: 240, y: 110, width: 800, height: 520)
@@ -89,10 +93,20 @@ public final class DemoDesktop: @unchecked Sendable {
         previousButtons = buttons
         guard pressed else { return }
         let point = CGPoint(x: x, y: y)
+        // Track multi-clicks: a triple click selects the field's text.
+        let now = Date()
+        var clickCount = 1
+        if let last = lastClick, now.timeIntervalSince(last.time) < 0.5, hypot(last.point.x - point.x, last.point.y - point.y) < 6 {
+            clickCount = last.count + 1
+        }
+        lastClick = (point, now, clickCount)
         mutate {
-            if nameField.contains(point) {
+            selectionActive = false
+            defer { if clickCount >= 3, focusedField != nil { selectionActive = true } }
+            // Clicking a field or its label focuses the field.
+            if nameField.contains(point) || label(for: nameField).contains(point) {
                 focusedField = .name
-            } else if emailField.contains(point) {
+            } else if emailField.contains(point) || label(for: emailField).contains(point) {
                 focusedField = .email
             } else if checkbox.insetBy(dx: -6, dy: -6).contains(point)
                         || CGRect(x: checkbox.maxX, y: checkbox.minY, width: 260, height: checkbox.height).contains(point) {
@@ -122,8 +136,25 @@ public final class DemoDesktop: @unchecked Sendable {
             shiftDown = down
             return
         }
+        let shortcutModifiers = [KeySym.controlLeft, KeySym.controlRight, KeySym.superLeft, KeySym.superRight,
+                                 KeySym.metaLeft, KeySym.metaRight]
+        if shortcutModifiers.contains(keysym) {
+            if down { heldShortcutModifiers.insert(keysym) } else { heldShortcutModifiers.remove(keysym) }
+            return
+        }
         guard down else { return }
+        if !heldShortcutModifiers.isEmpty {
+            // Only select-all is supported as a shortcut.
+            if keysym == UInt32(UInt8(ascii: "a")), focusedField != nil { selectionActive = true }
+            return
+        }
         mutate {
+            let navigation = [KeySym.tab, KeySym.returnKey, KeySym.escape, KeySym.left, KeySym.right,
+                              KeySym.up, KeySym.down, KeySym.home, KeySym.end]
+            if selectionActive, !navigation.contains(keysym) {
+                editFocused { $0 = "" }
+            }
+            selectionActive = false
             switch keysym {
             case KeySym.tab:
                 focusedField = focusedField == .name ? .email : .name
@@ -144,6 +175,11 @@ public final class DemoDesktop: @unchecked Sendable {
 
     public func setClipboard(_ text: String) {
         clipboard = text
+    }
+
+    /// Area of the text label left of a field.
+    func label(for field: CGRect) -> CGRect {
+        CGRect(x: window.minX + 40, y: field.minY, width: field.minX - window.minX - 50, height: field.height)
     }
 
     static func scalar(for keysym: UInt32) -> Unicode.Scalar? {
@@ -190,18 +226,22 @@ public final class DemoDesktop: @unchecked Sendable {
 
     static func diff(_ a: [UInt32], _ b: [UInt32], width: Int, height: Int) -> RFBRect? {
         var minX = width, minY = height, maxX = -1, maxY = -1
-        for row in 0..<height {
-            let base = row * width
-            var rowMin = -1, rowMax = -1
-            for col in 0..<width where a[base + col] != b[base + col] {
-                if rowMin < 0 { rowMin = col }
-                rowMax = col
-            }
-            if rowMin >= 0 {
-                minY = min(minY, row)
-                maxY = row
-                minX = min(minX, rowMin)
-                maxX = max(maxX, rowMax)
+        a.withUnsafeBufferPointer { pa in
+            b.withUnsafeBufferPointer { pb in
+                let rowBytes = width * MemoryLayout<UInt32>.size
+                for row in 0..<height {
+                    let base = row * width
+                    // Fast path: identical rows are skipped with memcmp.
+                    guard memcmp(pa.baseAddress! + base, pb.baseAddress! + base, rowBytes) != 0 else { continue }
+                    var col = 0
+                    while col < width, pa[base + col] == pb[base + col] { col += 1 }
+                    var end = width - 1
+                    while end > col, pa[base + end] == pb[base + end] { end -= 1 }
+                    minY = min(minY, row)
+                    maxY = row
+                    minX = min(minX, col)
+                    maxX = max(maxX, end)
+                }
             }
         }
         guard maxX >= 0 else { return nil }

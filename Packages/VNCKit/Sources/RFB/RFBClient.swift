@@ -87,6 +87,19 @@ public actor RFBClient {
     var tightInflaters: [ZlibInflater?] = [nil, nil, nil, nil]
 
     public private(set) var serverInfo: ServerInfo?
+    /// Incremented whenever the remote desktop size changes.
+    public private(set) var displayRevision = 0
+
+    /// Sequence number of the latest decoded frame.
+    public var latestFrameSequence: Int { frameSequence }
+
+    /// The last complete frame with its sequence number and display revision, read atomically.
+    /// Unlike `currentImage()`, this never includes a half-decoded update.
+    public func latestFrame() -> (image: CGImage, sequence: Int, displayRevision: Int)? {
+        lastFrameImage.map { ($0, frameSequence, displayRevision) }
+    }
+
+    private var lastFrameImage: CGImage?
 
     public init(transport: any RFBTransport, configuration: Configuration = .init()) {
         self.transport = transport
@@ -457,6 +470,7 @@ public actor RFBClient {
             throw RFBError.protocolViolation("unsupported desktop size \(width)x\(height)")
         }
         framebuffer.resize(width: width, height: height)
+        displayRevision += 1
         serverInfo?.width = width
         serverInfo?.height = height
         dirtyRects = [framebuffer.bounds]
@@ -466,6 +480,7 @@ public actor RFBClient {
     private func emitFrame() {
         guard !dirtyRects.isEmpty || frameSequence == 0, let image = framebuffer.makeImage() else { return }
         frameSequence += 1
+        lastFrameImage = image
         frameContinuation.yield(FrameSnapshot(image: image, dirtyRects: dirtyRects, sequence: frameSequence))
         dirtyRects.removeAll(keepingCapacity: true)
     }
