@@ -27,10 +27,12 @@ struct HomeView: View {
         }
         .sheet(item: $editor) { mode in
             ConnectionEditorView(mode: mode)
+                .opaqueSheetBackground()
         }
         #if os(iOS)
         .sheet(isPresented: $showsSettings) {
             NavigationStack { SettingsView() }
+                .opaqueSheetBackground()
         }
         #endif
         .confirmationDialog(

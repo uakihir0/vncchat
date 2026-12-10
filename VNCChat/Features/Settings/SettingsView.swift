@@ -12,6 +12,9 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.aiIncludeScreen) private var includeScreen = true
     @AppStorage(SettingsKey.sessionLayout) private var layout = SessionLayoutPreference.automatic.rawValue
     @AppStorage(SettingsKey.keyBarWithHardwareKeyboard) private var keyBarWithHardwareKeyboard = false
+    @AppStorage(SettingsKey.voiceAutoSend) private var voiceAutoSend = false
+    @AppStorage(SettingsKey.voiceLocale) private var voiceLocale = ""
+    @AppStorage(SettingsKey.appearance) private var appearance = AppAppearance.system.rawValue
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -43,6 +46,25 @@ struct SettingsView: View {
             } footer: {
                 Text("On-device Apple Intelligence keeps screenshots on this device. Private Cloud Compute uses a larger model on Apple servers that never store your data. Risky actions such as deleting, buying or sending always ask first, and passwords must be typed by you.")
             }
+            Section {
+                Picker("Language", selection: $voiceLocale) {
+                    Text("Automatic").tag("")
+                    Text("English").tag("en-US")
+                    Text("日本語").tag("ja-JP")
+                }
+                Toggle("Send After Speaking", isOn: $voiceAutoSend)
+            } header: {
+                Text("Dictation")
+            } footer: {
+                Text("Tap the microphone in the assistant (⇧⌘D) and speak. Speech is transcribed on this device; dictation stops by itself when you pause.")
+            }
+            Section("Appearance") {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Text(option.title).tag(option.rawValue)
+                    }
+                }
+            }
             Section("Session") {
                 Picker("Layout", selection: $layout) {
                     ForEach(SessionLayoutPreference.allCases) { option in
@@ -65,6 +87,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(AppBackground())
         .navigationTitle("Settings")
         #if os(iOS)
         .toolbar {
