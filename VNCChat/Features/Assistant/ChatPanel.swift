@@ -28,8 +28,8 @@ struct ChatPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: "sparkles")
-                    .font(.title3)
-                    .foregroundStyle(.tint)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Assistant")
                         .font(.headline)
@@ -100,7 +100,7 @@ struct ChatPanel: View {
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(assistant.mode == .ask ? "Ask about the remote screen" : "Tell the agent what to do")
-                .font(.title3.weight(.semibold))
+                .font(.headline)
             Text(assistant.mode == .ask
                  ? "The assistant looks at the current screen and answers on device."
                  : "The agent sees the screen, then clicks and types for you. Touch the screen any time to take over.")
@@ -151,9 +151,9 @@ struct ChatPanel: View {
                     Button { assistant.stop() } label: {
                         Image(systemName: "stop.fill").frame(width: 22, height: 22)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
-                    .tint(.red)
+                    .foregroundStyle(.red)
                     .accessibilityLabel("Stop")
                 } else {
                     Button { assistant.send() } label: {
@@ -186,7 +186,7 @@ private struct MessageView: View {
                         .textSelection(.enabled)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .glassEffect(.regular.tint(.accentColor.opacity(0.35)), in: .rect(cornerRadius: 18))
+                        .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: 18))
                     if message.includedScreen {
                         Label("Screen attached", systemImage: "rectangle.dashed")
                             .font(.caption2)
@@ -208,9 +208,7 @@ private struct MessageView: View {
                             .foregroundStyle(message.isError ? .red : .primary)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                .padding(.vertical, 4)
                 Spacer(minLength: 40)
             }
         case .agent:

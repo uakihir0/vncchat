@@ -164,6 +164,8 @@ struct SessionView: View {
         .animation(.smooth, value: showsControls)
         .animation(.smooth, value: model.phase)
         .animation(.smooth, value: assistant?.isAgentRunning)
+        // The remote screen always sits on black, so its chrome always uses the dark appearance.
+        .environment(\.colorScheme, .dark)
         .sheet(isPresented: needsCredentials) {
             CredentialsSheet(
                 serverName: model.connection.name,
@@ -386,8 +388,9 @@ struct SessionToolbar: View {
                         .labelStyle(.iconOnly)
                         .frame(width: 22, height: 22)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(showsAssistant ? .accentColor : .gray)
+                .buttonStyle(.glass)
+                .foregroundStyle(showsAssistant ? Color.accentColor : Color.secondary)
+                .accessibilityValue(showsAssistant ? "Shown" : "Hidden")
                 .keyboardShortcut("j", modifiers: [.command])
                 .help("Show or hide the assistant (⌘J)")
             }
@@ -477,7 +480,7 @@ struct AgentActivityPill: View {
                     .padding(.vertical, 8)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.tint(.accentColor.opacity(0.25)).interactive(), in: .capsule)
+                .glassEffect(.regular.interactive(), in: .capsule)
                 if assistant.isAgentPaused {
                     Button { assistant.resumeAgent() } label: { Image(systemName: "play.fill") }
                         .buttonStyle(.glassProminent)
@@ -487,7 +490,7 @@ struct AgentActivityPill: View {
                 Button { assistant.stop() } label: { Image(systemName: "stop.fill") }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
-                    .tint(.red)
+                    .foregroundStyle(.red)
                     .accessibilityLabel("Stop agent")
             }
         }

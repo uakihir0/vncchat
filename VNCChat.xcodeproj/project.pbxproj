@@ -12,6 +12,7 @@
 		0FFE0C6EB46888F72CD3888C /* ScreenAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 9C535FC8E0DE71CBE0566594 /* ScreenAgent */; };
 		18E0584AE92A4A21BC2F4769 /* RFBDemoServer in Frameworks */ = {isa = PBXBuildFile; productRef = EB222AB49E2C15A790E5B313 /* RFBDemoServer */; };
 		1B4EC6B9B4398A40CBBA6254 /* CredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B664092602E5F10DD5D105EB /* CredentialStore.swift */; };
+		1E83FEEE854F1DEA7304BB59 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB6EF44D522A7EEA272CBB5 /* Theme.swift */; };
 		2856DACBAB396483D71A2346 /* AgentRunCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F5CAF0704B3AF2612ACD727 /* AgentRunCard.swift */; };
 		28F06A7E079BD41D2549F4BF /* CredentialsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5686075166140AEE80D9386B /* CredentialsSheet.swift */; };
 		3011839FC6B623F60866FD00 /* PlatformSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A81428B353086157D86592 /* PlatformSupport.swift */; };
@@ -21,7 +22,6 @@
 		4E27DA94A76FAC0DC190644B /* ChatPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64DD691A48712868D30ED8E7 /* ChatPanel.swift */; };
 		5D5C8092796862C4385017C4 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 782F280B1B1BD8E648D110E0 /* SettingsView.swift */; };
 		5EC4CF48E8A11BDA4DCE45D6 /* LaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DF30F49455FF022CDC33E2 /* LaunchTests.swift */; };
-		608C7210A114FF17F439F970 /* GlassBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3CF8E8119CDD3584CB34450 /* GlassBackdrop.swift */; };
 		7274A7196FFA1AA52C4B1793 /* SessionModel+Input.swift in Sources */ = {isa = PBXBuildFile; fileRef = D96CC2DDA3B99924570D700B /* SessionModel+Input.swift */; };
 		73DED727FD34DF83BB820C50 /* VNCChatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22A729C5B0CD4B75380B8F6 /* VNCChatApp.swift */; };
 		80156CD01A39CD4A4B94A40C /* ChatMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E31BE45E740CBA6449D340 /* ChatMessage.swift */; };
@@ -80,12 +80,12 @@
 		A74AB963AF34EC083AC6662D /* VNCChatUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = VNCChatUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		ABDF7EF9FCCE1BE9C8A627BF /* VNCKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VNCKit; path = Packages/VNCKit; sourceTree = SOURCE_ROOT; };
 		AD19821893861641429C2E20 /* RemoteScreenView+macOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RemoteScreenView+macOS.swift"; sourceTree = "<group>"; };
-		B3CF8E8119CDD3584CB34450 /* GlassBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassBackdrop.swift; sourceTree = "<group>"; };
 		B664092602E5F10DD5D105EB /* CredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialStore.swift; sourceTree = "<group>"; };
 		C203946457F3F4A32A79D807 /* SessionContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionContainer.swift; sourceTree = "<group>"; };
 		C41DBA0C9C41967B08BFB3E5 /* SessionLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLayout.swift; sourceTree = "<group>"; };
 		C72E46BD05344255D0629B1D /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		C91DFE8646E38579FFA7B5D2 /* VNCChat.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VNCChat.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CEB6EF44D522A7EEA272CBB5 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		D22A729C5B0CD4B75380B8F6 /* VNCChatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VNCChatApp.swift; sourceTree = "<group>"; };
 		D96CC2DDA3B99924570D700B /* SessionModel+Input.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionModel+Input.swift"; sourceTree = "<group>"; };
 		E93E96A3C802AE40AD1E7EA5 /* BonjourBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BonjourBrowser.swift; sourceTree = "<group>"; };
@@ -178,9 +178,9 @@
 			isa = PBXGroup;
 			children = (
 				134BD7B63740EBE26009ABF4 /* AppSettings.swift */,
-				B3CF8E8119CDD3584CB34450 /* GlassBackdrop.swift */,
 				7A56019120300BD665428CF0 /* OpenSessionAction.swift */,
 				51A81428B353086157D86592 /* PlatformSupport.swift */,
+				CEB6EF44D522A7EEA272CBB5 /* Theme.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -387,7 +387,6 @@
 				EA221307C323D9326ABB5BF9 /* ConnectionProfile.swift in Sources */,
 				1B4EC6B9B4398A40CBBA6254 /* CredentialStore.swift in Sources */,
 				28F06A7E079BD41D2549F4BF /* CredentialsSheet.swift in Sources */,
-				608C7210A114FF17F439F970 /* GlassBackdrop.swift in Sources */,
 				A0DBB67FA000850A1691B552 /* HomeView.swift in Sources */,
 				3C13AFD56DB8AB6990337ABA /* KeyBar.swift in Sources */,
 				F6F05B03ECDAC323E0F88C25 /* OpenSessionAction.swift in Sources */,
@@ -404,6 +403,7 @@
 				A45DDC0CA39CFDBF5E9E195B /* SessionRequest.swift in Sources */,
 				E9BC8B5BB730365267494DBE /* SessionView.swift in Sources */,
 				5D5C8092796862C4385017C4 /* SettingsView.swift in Sources */,
+				1E83FEEE854F1DEA7304BB59 /* Theme.swift in Sources */,
 				73DED727FD34DF83BB820C50 /* VNCChatApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

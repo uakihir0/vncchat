@@ -22,7 +22,7 @@ struct AgentRunCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(tint.opacity(0.12)), in: .rect(cornerRadius: 20))
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
         .animation(.smooth, value: run.steps)
         .animation(.smooth, value: run.status)
     }
@@ -106,7 +106,7 @@ struct AgentRunCard: View {
         case .completed: .green
         case .needsInput, .awaitingApproval, .paused: .orange
         case .stopped, .failed: .red
-        default: .accentColor
+        default: .secondary
         }
     }
 }
@@ -157,9 +157,12 @@ struct ApprovalCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Allow this action?", systemImage: "exclamationmark.shield.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.orange)
+            Label {
+                Text("Allow this action?")
+            } icon: {
+                Image(systemName: "exclamationmark.shield").foregroundStyle(.orange)
+            }
+            .font(.subheadline.weight(.semibold))
             Text(summary).font(.callout.weight(.medium))
             Text(reason).font(.caption).foregroundStyle(.secondary)
             GlassEffectContainer(spacing: 8) {
@@ -168,11 +171,13 @@ struct ApprovalCard: View {
                         .buttonStyle(.glass)
                     Button("Allow") { onDecision(true) }
                         .buttonStyle(.glassProminent)
-                        .tint(.orange)
                 }
             }
         }
         .padding(12)
-        .glassEffect(.regular.tint(.orange.opacity(0.15)), in: .rect(cornerRadius: 16))
+        .background(.orange.opacity(0.08), in: .rect(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16).strokeBorder(.orange.opacity(0.3), lineWidth: 1)
+        }
     }
 }

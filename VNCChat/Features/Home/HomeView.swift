@@ -132,7 +132,7 @@ struct HomeView: View {
                 if filter == .all || filter == nil, searchText.isEmpty {
                     ConnectionCard(
                         title: "Demo Desktop", subtitle: "Built-in sample screen, works offline",
-                        thumbnail: nil, tint: .indigo, badge: "Try AI", symbol: "sparkles"
+                        thumbnail: nil, tint: .accentColor, badge: "Offline", symbol: "macwindow"
                     ) {
                         openSession(.demo)
                     }
@@ -156,7 +156,7 @@ struct HomeView: View {
             .padding(24)
         }
         .scrollContentBackground(.hidden)
-        .background(GlassBackdrop())
+        .background(AppBackground())
         .navigationTitle(title)
         .searchable(text: $searchText, prompt: "Search connections")
         .toolbar {
@@ -182,18 +182,22 @@ struct HomeView: View {
         Button { editor = .new() } label: {
             VStack(spacing: 12) {
                 Image(systemName: "plus")
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(.system(size: 28, weight: .light))
+                    .foregroundStyle(.secondary)
                 Text("Add Connection")
                     .font(.headline)
-                Text("VNC, macOS Screen Sharing, Linux, Windows")
-                    .font(.caption)
+                Text("Mac Screen Sharing or any VNC server")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 240)
-            .contentShape(.rect(cornerRadius: 28))
+            .frame(maxWidth: .infinity, minHeight: 232)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.cornerRadius)
+                    .strokeBorder(.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+            }
+            .contentShape(.rect(cornerRadius: Theme.cornerRadius))
         }
         .buttonStyle(.plain)
-        .glassEffect(.clear.interactive(), in: .rect(cornerRadius: 28))
     }
 
     @ViewBuilder

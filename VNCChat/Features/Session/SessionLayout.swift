@@ -82,13 +82,7 @@ struct SessionSplitView<Screen: View, Assistant: View>: View {
 
     private var assistantPane: some View {
         assistant
-            .background {
-                ZStack {
-                    GlassBackdrop(tint: .indigo).opacity(0.55)
-                    Rectangle().fill(.background.opacity(0.35))
-                }
-                .ignoresSafeArea()
-            }
+            .background(AppBackground())
     }
 
     private func divisionRegion(_ proxy: GeometryProxy) -> CGRect? {
@@ -116,7 +110,7 @@ struct SessionSplitView<Screen: View, Assistant: View>: View {
             Color.black
             if !hidden {
                 Capsule()
-                    .fill(.secondary.opacity(0.6))
+                    .fill(.white.opacity(0.25))
                     .frame(width: vertical ? 5 : 44, height: vertical ? 44 : 5)
             }
         }

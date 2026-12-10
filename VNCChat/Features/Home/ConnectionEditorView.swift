@@ -79,7 +79,7 @@ struct ConnectionEditorView: View {
                     Toggle("View only", isOn: $viewOnly)
                     Picker("Color", selection: $colorIndex) {
                         ForEach(ConnectionProfile.palette.indices, id: \.self) { index in
-                            Label(ConnectionProfile.palette[index].capitalized, systemImage: "circle.fill")
+                            Label(ConnectionProfile.palette[index], systemImage: "circle.fill")
                                 .foregroundStyle(Color.profileColor(index))
                                 .tag(index)
                         }

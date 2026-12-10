@@ -31,7 +31,7 @@ final class ConnectionProfile {
         self.host = host
         self.port = port
         self.username = username
-        self.colorIndex = Int.random(in: 0..<ConnectionProfile.palette.count)
+        self.colorIndex = Int.random(in: 0..<Theme.palette.count)
     }
 
     var quality: StreamQuality {
@@ -47,5 +47,5 @@ final class ConnectionProfile {
 
     var displayName: String { name.isEmpty ? addressDescription : name }
 
-    static let palette = ["blue", "purple", "pink", "orange", "green", "teal"]
+    static let palette = Theme.palette.map(\.name)
 }
