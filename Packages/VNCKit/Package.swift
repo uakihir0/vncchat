@@ -10,6 +10,8 @@ let package = Package(
     products: [
         .library(name: "RFB", targets: ["RFB"]),
         .library(name: "ScreenAgent", targets: ["ScreenAgent"]),
+        .library(name: "RFBDemoServer", targets: ["RFBDemoServer"]),
+        .executable(name: "vnc-demo-server", targets: ["vnc-demo-server"]),
     ],
     targets: [
         .target(
@@ -20,9 +22,17 @@ let package = Package(
             name: "ScreenAgent",
             dependencies: ["RFB"]
         ),
+        .target(
+            name: "RFBDemoServer",
+            dependencies: ["RFB"]
+        ),
+        .executableTarget(
+            name: "vnc-demo-server",
+            dependencies: ["RFBDemoServer"]
+        ),
         .testTarget(
             name: "RFBTests",
-            dependencies: ["RFB"]
+            dependencies: ["RFB", "RFBDemoServer"]
         ),
     ],
     swiftLanguageModes: [.v6]
