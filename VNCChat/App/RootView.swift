@@ -4,6 +4,9 @@ struct RootView: View {
     @MainActor private static var didHandleLaunchArguments = false
 
     @Environment(\.openWindow) private var openWindow
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
     @State private var presentedSession: SessionRequest?
     /// A session requested by a `vnc://` link, waiting for the user's confirmation.
     @State private var linkRequest: SessionRequest?
@@ -27,6 +30,14 @@ struct RootView: View {
             }
             #endif
             .onAppear(perform: openSessionFromLaunchArguments)
+            #if DEBUG && os(macOS)
+            .task {
+                if ScreenshotTour.directory != nil, !Self.didHandleLaunchArguments {
+                    Self.didHandleLaunchArguments = true
+                    await ScreenshotTour.run(openWindow: openWindow, openSettings: openSettings)
+                }
+            }
+            #endif
             .onOpenURL { url in
                 // Never connect to a host from a link without asking: links can come from any web page.
                 if let request = SessionRequest(link: url.absoluteString) { linkRequest = request }

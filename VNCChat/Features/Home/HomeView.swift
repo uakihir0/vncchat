@@ -44,6 +44,16 @@ struct HomeView: View {
                 if let profile = pendingDeletion { delete(profile) }
             }
         }
+        #if DEBUG && os(macOS)
+        .onTourCommand { command in
+            switch command {
+            case .showEditor: editor = .new()
+            case .hideEditor: editor = nil
+            case .search(let text): searchText = text
+            default: break
+            }
+        }
+        #endif
         .onAppear { browser.start() }
         .onDisappear { browser.stop() }
     }

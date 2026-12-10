@@ -67,6 +67,17 @@ struct SessionView: View {
         }
         #endif
         .onAppear(perform: makeAssistant)
+        #if DEBUG && os(macOS)
+        .onTourCommand { command in
+            switch command {
+            case .showGuide: showsGestureGuide = true
+            case .hideGuide: showsGestureGuide = false
+            case .agent(let goal): assistant?.send(suggestion: goal, mode: .agent)
+            case .ask(let question): assistant?.send(suggestion: question, mode: .ask)
+            default: break
+            }
+        }
+        #endif
         .onChange(of: usePrivateCloud) { applyAssistantSettings() }
         .onChange(of: confirmActions) { applyAssistantSettings() }
         .onChange(of: maxSteps) { applyAssistantSettings() }
