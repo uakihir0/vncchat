@@ -270,7 +270,7 @@ public final class DemoDesktop: @unchecked Sendable {
         // Desktop wallpaper.
         let gradient = CGGradient(
             colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-            colors: [color(0.33, 0.52, 0.80), color(0.62, 0.45, 0.82)] as CFArray,
+            colors: [color(0.27, 0.31, 0.36), color(0.42, 0.45, 0.49)] as CFArray,
             locations: [0, 1]
         )!
         ctx.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: full.maxX, y: full.maxY), options: [])
@@ -330,7 +330,7 @@ public final class DemoDesktop: @unchecked Sendable {
         // Dock.
         let dockFrame = CGRect(x: dockItem(0).minX - 16, y: dockItem(0).minY - 8,
                                width: dockItem(dockApps.count - 1).maxX - dockItem(0).minX + 32, height: 68)
-        roundedRect(dockFrame, radius: 20, fill: color(1, 1, 1, 0.55))
+        roundedRect(dockFrame, radius: 20, fill: color(1, 1, 1, 0.22))
         for (i, app) in dockApps.enumerated() {
             let frame = dockItem(i)
             roundedRect(frame, radius: 12, fill: openedApp == app ? color(1, 1, 1, 0.95) : color(1, 1, 1, 0.75))

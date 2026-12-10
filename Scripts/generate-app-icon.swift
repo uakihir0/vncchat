@@ -9,17 +9,13 @@ image.lockFocus()
 let ctx = NSGraphicsContext.current!.cgContext
 
 // Background gradient.
+// Quiet graphite background with a faint top light.
 let colors = [
-    NSColor(calibratedRed: 0.10, green: 0.18, blue: 0.45, alpha: 1).cgColor,
-    NSColor(calibratedRed: 0.18, green: 0.55, blue: 0.95, alpha: 1).cgColor,
-    NSColor(calibratedRed: 0.55, green: 0.40, blue: 0.98, alpha: 1).cgColor,
+    NSColor(calibratedRed: 0.11, green: 0.12, blue: 0.14, alpha: 1).cgColor,
+    NSColor(calibratedRed: 0.22, green: 0.24, blue: 0.27, alpha: 1).cgColor,
 ] as CFArray
-let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.6, 1])!
-ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0), end: CGPoint(x: size, y: size), options: [])
-
-// Soft glass highlight.
-ctx.setFillColor(NSColor(white: 1, alpha: 0.10).cgColor)
-ctx.fillEllipse(in: CGRect(x: -200, y: size * 0.45, width: size * 1.4, height: size * 0.9))
+let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
+ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: size), options: [])
 
 func drawSymbol(_ name: String, pointSize: CGFloat, rect: CGRect, color: NSColor) {
     let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
@@ -33,9 +29,10 @@ func drawSymbol(_ name: String, pointSize: CGFloat, rect: CGRect, color: NSColor
                            width: drawn.width, height: drawn.height))
 }
 
-drawSymbol("display", pointSize: 400, rect: CGRect(x: 140, y: 230, width: 640, height: 560), color: .white)
-drawSymbol("sparkles", pointSize: 200, rect: CGRect(x: 560, y: 110, width: 330, height: 330),
-           color: NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.45, alpha: 1))
+drawSymbol("display", pointSize: 400, rect: CGRect(x: 192, y: 250, width: 640, height: 540),
+           color: NSColor(white: 0.93, alpha: 1))
+drawSymbol("sparkle", pointSize: 160, rect: CGRect(x: 432, y: 430, width: 160, height: 160),
+           color: NSColor(calibratedRed: 0.78, green: 0.72, blue: 0.58, alpha: 1))
 
 image.unlockFocus()
 let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
