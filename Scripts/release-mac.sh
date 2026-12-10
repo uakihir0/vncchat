@@ -35,6 +35,11 @@ APP="$OUT/DerivedData/Build/Products/Release/$APP_NAME.app"
 
 if [ -n "${DEVELOPER_ID:-}" ]; then
   echo "==> Signing with $DEVELOPER_ID"
+  # Nested code first (frameworks, dylibs, extensions), then the app itself.
+  find "$APP/Contents" \( -name "*.framework" -o -name "*.dylib" -o -name "*.appex" -o -name "*.xpc" \) -prune -print |
+    while IFS= read -r item; do
+      codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$item"
+    done
   codesign --force --options runtime --timestamp \
     --entitlements VNCChat/Resources/VNCChat-macOS.entitlements \
     --sign "$DEVELOPER_ID" "$APP"
@@ -72,7 +77,9 @@ if [ "$DRY_RUN" = "--dry-run" ]; then
 fi
 
 SIGNING_NOTE="This build is ad-hoc signed and not notarized. On first launch macOS says it can't verify the developer: open **System Settings → Privacy & Security** and click **Open Anyway** (or run \`xattr -dr com.apple.quarantine /Applications/VNCChat.app\`)."
-if [ -n "${NOTARY_PROFILE:-}" ]; then SIGNING_NOTE="Signed with a Developer ID and notarized by Apple."; fi
+if [ -n "${DEVELOPER_ID:-}" ] && [ -n "${NOTARY_PROFILE:-}" ]; then
+  SIGNING_NOTE="Signed with a Developer ID and notarized by Apple."
+fi
 
 NOTES="$OUT/notes.md"
 cat > "$NOTES" <<NOTES_EOF
