@@ -19,6 +19,7 @@ Package.resolved
 *.log
 /screenshots/tmp/
 
-# Personal signing and release settings
+# Personal signing and release material (see local/README.md once created)
+/local/
 Config/*.local.xcconfig
 Config/*.local.env

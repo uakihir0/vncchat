@@ -139,15 +139,16 @@ TEST_RUNNER_SCREENSHOT_DIR=/tmp/shots TEST_RUNNER_SCREENSHOT_PREFIX=ipad \
 
 ## Signing with your own account
 
-Account details never go into git. The project includes `Config/Signing.xcconfig`, which signs macOS builds ad hoc by default and then includes the git-ignored `Config/Signing.local.xcconfig` if it exists:
+Account details never go into git. Personal signing material lives in the git-ignored `local/` folder. `Config/Signing.xcconfig` signs macOS builds ad hoc by default and then includes `local/Signing.xcconfig` if it exists:
 
 ```sh
-cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig   # set DEVELOPMENT_TEAM
-cp Config/release.local.env.example Config/release.local.env             # Developer ID + notary profile
+mkdir -p local
+cp Config/Signing.local.xcconfig.example local/Signing.xcconfig   # optional: DEVELOPMENT_TEAM for local builds
+cp Config/release.local.env.example local/release.env             # TEAM_ID + notary profile name
 xcrun notarytool store-credentials vncchat-notary --apple-id <your Apple ID> --team-id <TEAMID>
 ```
 
-The notarization password is stored in your keychain by `notarytool`; only the profile name lives in `release.local.env`.
+With `TEAM_ID` set, the release script exports with your team's Developer ID through the account signed in to Xcode (a cloud-managed certificate, created on first use). The notarization password stays in your keychain; only the profile name is in `local/release.env`.
 
 ## Releasing the Mac app
 
@@ -156,7 +157,7 @@ Scripts/release-mac.sh 0.2.0 --dry-run   # build + DMG/ZIP into build/release
 Scripts/release-mac.sh 0.2.0             # …and publish GitHub release v0.2.0
 ```
 
-With `Config/release.local.env` (or `DEVELOPER_ID` / `NOTARY_PROFILE` in the environment) the app is signed with your Developer ID and the DMG is notarized and stapled; otherwise it is ad-hoc signed.
+With `local/release.env` (or `TEAM_ID` / `DEVELOPER_ID` / `NOTARY_PROFILE` in the environment) the app is signed with your Developer ID, and the app and DMG are notarized and stapled; otherwise it is ad-hoc signed. Re-running for an existing version replaces its assets.
 
 ## Known limitations
 
