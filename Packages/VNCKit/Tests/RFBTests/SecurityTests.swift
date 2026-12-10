@@ -78,6 +78,25 @@ import Testing
         }
     }
 
+    @Test func truncatesCredentialsOnCharacterBoundaries() {
+        var buffer = [UInt8](repeating: 0xAA, count: 64)
+        AppleRemoteDesktopAuthentication.write(String(repeating: "あ", count: 30), into: &buffer, at: 0)
+        // 21 characters * 3 bytes = 63 bytes, then NUL.
+        #expect(String(decoding: buffer.prefix(63), as: UTF8.self) == String(repeating: "あ", count: 21))
+        #expect(buffer[63] == 0)
+    }
+
+    @Test func requiresCredentialsForARDOnProtocol33() async throws {
+        let (clientTransport, serverTransport) = MemoryTransport.pair()
+        let session = RFBServerSession(
+            transport: serverTransport, security: .appleRemoteDesktop(username: "a", password: "b"),
+            protocolVersion: "RFB 003.003\n"
+        )
+        Task { try? await session.run() }
+        let client = RFBClient(transport: clientTransport)
+        await #expect(throws: RFBError.authenticationRequired) { try await client.connect() }
+    }
+
     @Test func requiresUsernameForARDOnlyServers() {
         #expect(throws: RFBError.authenticationRequired) {
             try RFBClient.chooseSecurity(offered: [30], credentials: .init(password: "pw"))
