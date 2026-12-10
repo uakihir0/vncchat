@@ -13,7 +13,6 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
@@ -31,6 +30,10 @@ targets:
         product: RFBDemoServer
       - package: VNCKit
         product: VoiceInput
+    # Team and identity come from Config/Signing.xcconfig (+ the git-ignored local override).
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.uakihir0.vncchat
@@ -53,7 +56,8 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": VNCChat/Resources/VNCChat-macOS.entitlements
-        "CODE_SIGN_IDENTITY[sdk=macosx*]": "-"
+        # Defined in Config/Signing.xcconfig (ad hoc by default, overridable locally).
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": $(VNCCHAT_MAC_SIGN_IDENTITY)
         ENABLE_HARDENED_RUNTIME: YES
   VNCChatUITests:
     type: bundle.ui-testing

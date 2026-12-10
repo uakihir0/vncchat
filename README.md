@@ -60,6 +60,12 @@ More in the [screenshot gallery](docs/screenshots/README.md) (Mac light / dark, 
 - **iPhone Duo / foldables**: `onHingeChange` (iOS 27.1) switches to top / bottom in laptop posture, and the divider aligns with the hinge using `reservedRegions(kind: .division)`.
 - Draggable divider, a layout picker in the session toolbar, and multiple windows (Mac, and iPad via "Open in New Window").
 
+## Download (Mac)
+
+Get the latest **VNCChat-x.y.z-macOS.dmg** from [GitHub Releases](https://github.com/uakihir0/vncchat/releases/latest), open it and drag VNCChat to Applications. It needs macOS 27 or later on Apple silicon.
+
+If a release is ad-hoc signed (not notarized), macOS can't verify the developer on first launch: open **System Settings → Privacy & Security** and click **Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/VNCChat.app`). Each release lists SHA-256 checksums.
+
 ## Requirements
 
 - Xcode 27.2 or later
@@ -130,6 +136,27 @@ TEST_RUNNER_SCREENSHOT_DIR=/tmp/shots TEST_RUNNER_SCREENSHOT_PREFIX=ipad \
   xcodebuild test -scheme VNCChat -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' \
   -only-testing:VNCChatUITests/ScreenshotTests
 ```
+
+## Signing with your own account
+
+Account details never go into git. The project includes `Config/Signing.xcconfig`, which signs macOS builds ad hoc by default and then includes the git-ignored `Config/Signing.local.xcconfig` if it exists:
+
+```sh
+cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig   # set DEVELOPMENT_TEAM
+cp Config/release.local.env.example Config/release.local.env             # Developer ID + notary profile
+xcrun notarytool store-credentials vncchat-notary --apple-id <your Apple ID> --team-id <TEAMID>
+```
+
+The notarization password is stored in your keychain by `notarytool`; only the profile name lives in `release.local.env`.
+
+## Releasing the Mac app
+
+```sh
+Scripts/release-mac.sh 0.2.0 --dry-run   # build + DMG/ZIP into build/release
+Scripts/release-mac.sh 0.2.0             # …and publish GitHub release v0.2.0
+```
+
+With `Config/release.local.env` (or `DEVELOPER_ID` / `NOTARY_PROFILE` in the environment) the app is signed with your Developer ID and the DMG is notarized and stapled; otherwise it is ad-hoc signed.
 
 ## Known limitations
 
