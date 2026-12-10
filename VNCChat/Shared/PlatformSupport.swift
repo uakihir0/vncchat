@@ -77,7 +77,6 @@ extension Image {
 
 extension Color {
     static func profileColor(_ index: Int) -> Color {
-        let colors: [Color] = [.blue, .purple, .pink, .orange, .green, .teal]
-        return colors[((index % colors.count) + colors.count) % colors.count]
+        Theme.profileColor(index)
     }
 }
