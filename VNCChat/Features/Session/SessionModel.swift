@@ -52,7 +52,7 @@ struct ConnectionSnapshot: Sendable, Hashable {
     /// An unsaved server opened from a link.
     static func adHoc(host: String, port: Int, username: String) -> ConnectionSnapshot {
         var snapshot = ConnectionSnapshot(demo: ())
-        snapshot.name = port == 5900 ? host : "\(host):\(port)"
+        snapshot.name = SessionRequest.address(host: host, port: port, username: username).displayName
         snapshot.host = host
         snapshot.port = port
         snapshot.username = username

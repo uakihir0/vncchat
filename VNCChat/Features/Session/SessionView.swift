@@ -98,6 +98,12 @@ struct SessionView: View {
         .navigationTitle(model.title)
     }
 
+    #if os(iOS)
+    static let bottomStripHeight: CGFloat = 48
+    #else
+    static let bottomStripHeight: CGFloat = 52
+    #endif
+
     private var layout: ResolvedSessionLayout {
         ResolvedSessionLayout.resolve(
             SessionLayoutPreference(rawValue: layoutPreference) ?? .automatic,
@@ -134,19 +140,26 @@ struct SessionView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 8) {
-                if let assistant, assistant.isAgentRunning {
-                    AgentActivityPill(assistant: assistant) { showsAssistant = true }
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+            // A fixed-height strip, so the remote screen keeps its size when the agent pill
+            // replaces the key bar while the agent works.
+            if model.isConnected {
+                ZStack {
+                    if let assistant, assistant.isAgentRunning {
+                        AgentActivityPill(assistant: assistant) { showsAssistant = true }
+                            .transition(.opacity)
+                    } else {
+                        #if os(iOS)
+                        if !model.viewOnly, showsControls {
+                            KeyBar(model: model, controller: screenController)
+                                .transition(.opacity)
+                        }
+                        #endif
+                    }
                 }
-                #if os(iOS)
-                if model.isConnected, !model.viewOnly, showsControls {
-                    KeyBar(model: model, controller: screenController)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                #endif
+                .frame(height: Self.bottomStripHeight)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
         }
         .animation(.smooth, value: showsControls)
         .animation(.smooth, value: model.phase)
@@ -408,18 +421,21 @@ struct SessionToolbar: View {
 
     @ViewBuilder
     private var secondaryActions: some View {
-        Button { model.viewOnly.toggle() } label: {
-            Label(model.viewOnly ? "Allow Control" : "View Only", systemImage: model.viewOnly ? "cursorarrow.rays" : "eye")
+        Group {
+            Button { model.viewOnly.toggle() } label: {
+                Label(model.viewOnly ? "Allow Control" : "View Only", systemImage: model.viewOnly ? "cursorarrow.rays" : "eye")
+            }
+            Button { screen.resetZoom() } label: {
+                Label("Fit to Screen", systemImage: "arrow.down.right.and.arrow.up.left")
+            }
+            Button { model.sendLocalClipboard() } label: {
+                Label("Send Clipboard", systemImage: "doc.on.clipboard")
+            }
+            Button { model.refresh() } label: {
+                Label("Refresh Screen", systemImage: "arrow.clockwise")
+            }
         }
-        Button { screen.resetZoom() } label: {
-            Label("Fit to Screen", systemImage: "arrow.down.right.and.arrow.up.left")
-        }
-        Button { model.sendLocalClipboard() } label: {
-            Label("Send Clipboard", systemImage: "doc.on.clipboard")
-        }
-        Button { model.refresh() } label: {
-            Label("Refresh Screen", systemImage: "arrow.clockwise")
-        }
+        .disabled(!model.isConnected)
         Divider()
         Menu {
             layoutPicker

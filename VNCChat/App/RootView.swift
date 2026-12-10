@@ -5,6 +5,8 @@ struct RootView: View {
 
     @Environment(\.openWindow) private var openWindow
     @State private var presentedSession: SessionRequest?
+    /// A session requested by a `vnc://` link, waiting for the user's confirmation.
+    @State private var linkRequest: SessionRequest?
 
     var body: some View {
         HomeView()
@@ -26,7 +28,24 @@ struct RootView: View {
             #endif
             .onAppear(perform: openSessionFromLaunchArguments)
             .onOpenURL { url in
-                if let request = SessionRequest(link: url.absoluteString) { open(request) }
+                // Never connect to a host from a link without asking: links can come from any web page.
+                if let request = SessionRequest(link: url.absoluteString) { linkRequest = request }
+            }
+            .handlesExternalEvents(preferring: ["vnc"], allowing: ["*"])
+            .confirmationDialog(
+                "Connect to \(linkRequest?.displayName ?? "")?",
+                isPresented: Binding(get: { linkRequest != nil }, set: { if !$0 { linkRequest = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Connect") {
+                    if let request = linkRequest { open(request) }
+                    linkRequest = nil
+                }
+                Button("Cancel", role: .cancel) { linkRequest = nil }
+            } message: {
+                Text(presentedSession == nil
+                     ? "A link asked VNCChat to open a remote desktop. Only connect to computers you trust."
+                     : "A link asked VNCChat to open a remote desktop. Your current session will end.")
             }
     }
 
