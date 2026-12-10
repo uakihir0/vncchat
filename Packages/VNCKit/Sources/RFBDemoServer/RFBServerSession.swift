@@ -6,6 +6,7 @@ import RFB
 /// Implements protocol versions 3.3, 3.7 and 3.8 with None or VNC authentication.
 /// Pixels are always sent in the client's preferred `PixelFormat.bgrx32` layout.
 public actor RFBServerSession {
+    /// The served desktop. Its layout is constant; read mutable state through `desktopState()`.
     public nonisolated let desktop: DemoDesktop
     private let transport: any RFBTransport
     private let password: String?
@@ -72,6 +73,7 @@ public actor RFBServerSession {
             case 6:
                 try await skip(3)
                 let length = Int(try await readU32())
+                guard length <= 16 << 20 else { throw RFBError.protocolViolation("clipboard too large") }
                 let text = String(bytes: try await readBytes(length), encoding: .isoLatin1) ?? ""
                 receivedClipboard = text
                 desktop.setClipboard(text)
@@ -83,13 +85,19 @@ public actor RFBServerSession {
 
     /// Sends server clipboard text to the client.
     public func sendClipboard(_ text: String) async throws {
-        let bytes = Array(text.utf8)
+        // ServerCutText carries ISO 8859-1.
+        let bytes = text.unicodeScalars.map { $0.value <= 0xFF ? UInt8($0.value) : UInt8(ascii: "?") }
         var w = ByteWriter()
         w.u8(3)
         w.zeros(3)
         w.u32(UInt32(bytes.count))
         w.append(bytes)
         try await transport.send(w.data)
+    }
+
+    /// A consistent snapshot of the desktop's mutable state.
+    public func desktopState() -> DemoDesktop.State {
+        desktop.state
     }
 
     /// A copy of the desktop pixels, read on the session's executor.
@@ -203,6 +211,9 @@ public actor RFBServerSession {
         while buffer.count - cursor < count {
             if cursor == buffer.count {
                 buffer.removeAll(keepingCapacity: true)
+                cursor = 0
+            } else if cursor > 1 << 16 {
+                buffer.removeFirst(cursor)
                 cursor = 0
             }
             buffer.append(contentsOf: try await transport.receive())

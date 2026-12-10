@@ -27,6 +27,23 @@ public final class DemoDesktop: @unchecked Sendable {
 
     public enum Field: String, Sendable { case name, email }
 
+    /// Value snapshot of the scene state.
+    public struct State: Sendable, Equatable {
+        public var name: String
+        public var email: String
+        public var subscribed: Bool
+        public var status: String?
+        public var statusIsError: Bool
+        public var focusedField: Field?
+        public var openedApp: String?
+        public var accountCreated: Bool
+    }
+
+    public var state: State {
+        State(name: name, email: email, subscribed: subscribed, status: status, statusIsError: statusIsError,
+              focusedField: focusedField, openedApp: openedApp, accountCreated: accountCreated)
+    }
+
     private var dirty: RFBRect?
     private var previousButtons: PointerButtons = []
     private var shiftDown = false
