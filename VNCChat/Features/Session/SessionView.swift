@@ -239,6 +239,13 @@ struct SessionView: View {
                 showsRemoteCursor: showRemoteCursor
             )
             .accessibilityLabel("Remote screen of \(model.title)")
+            .overlay {
+                if let assistant, assistant.isAgentDriving {
+                    AgentScreenEffect(framebufferSize: model.framebufferSize)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.smooth(duration: 0.6), value: assistant?.isAgentDriving)
         }
     }
 

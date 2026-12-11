@@ -66,6 +66,7 @@ final class AssistantModel {
         self.session = session
         self.screen = screen
         session.onHumanInput = { [weak self] in self?.handleHumanInput() }
+        session.isAgentDriving = { [weak self] in self?.isAgentDriving ?? false }
         dictation.onUpdate = { [weak self] transcript in
             guard let self else { return }
             draft = transcript.merged(into: draftBeforeDictation)
@@ -113,6 +114,15 @@ final class AssistantModel {
 
     var isAgentRunning: Bool { runner?.isRunning == true }
     var isAgentPaused: Bool { runner?.isPaused == true }
+
+    /// The agent is working on the screen: not paused, not waiting for the user. Observable through the run.
+    var isAgentDriving: Bool {
+        guard let run = activeRun else { return false }
+        switch run.status {
+        case .observing, .thinking, .acting, .verifying: return true
+        default: return false
+        }
+    }
 
     // MARK: Sending
 

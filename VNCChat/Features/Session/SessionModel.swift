@@ -97,6 +97,10 @@ final class SessionModel {
     var lastHumanInputAt: Date?
     /// Called on every human input event (used for AI takeover).
     var onHumanInput: (() -> Void)?
+    /// Whether the AI agent is operating the remote computer right now.
+    @ObservationIgnored var isAgentDriving: () -> Bool = { false }
+    /// A pointer button is down, so the matching release must go through.
+    @ObservationIgnored var pointerButtonsHeld = false
 
     private(set) var client: RFBClient?
     private var demoSession: RFBServerSession?
