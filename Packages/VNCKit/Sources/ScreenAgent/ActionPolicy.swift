@@ -50,6 +50,10 @@ public struct ActionPolicy: Sendable {
             }
             return .requireApproval("Type \"\(text)\" while a password field is visible.")
         }
+        // The app name is typed too, and lands in the focused field if the launcher doesn't open.
+        if decision.action == .openApp, passwordVisible {
+            return .deny("a password field is visible – enter passwords and codes yourself")
+        }
         // Every action that clicks something (typeText with a target clicks the field first).
         let clicks: Set<AgentDecision.Action> = [.click, .doubleClick, .rightClick, .drag, .typeText]
         if clicks.contains(decision.action), let word = Self.riskyWords.first(where: { target.contains($0) }) {

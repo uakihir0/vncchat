@@ -4,12 +4,17 @@ import SwiftUI
 struct AgentScreenEffect: View {
     /// Remote framebuffer size, to place the glow on the visible screen rather than the letterbox.
     let framebufferSize: CGSize
+    /// The drawn screen rectangle reported by the screen view (zoom and pan included), if known.
+    var displayedRect: CGRect?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
 
     var body: some View {
         GeometryReader { proxy in
-            let rect = Self.fittedRect(framebufferSize, in: CGRect(origin: .zero, size: proxy.size))
+            let bounds = CGRect(origin: .zero, size: proxy.size)
+            // Zoomed in, the screen overflows the view: frame what is visible.
+            let rect = displayedRect.map { $0.intersection(bounds) }.flatMap { $0.isNull || $0.isEmpty ? nil : $0 }
+                ?? Self.fittedRect(framebufferSize, in: bounds)
             TimelineView(.animation(paused: reduceMotion)) { context in
                 let time = reduceMotion ? 0 : context.date.timeIntervalSince(start)
                 Rectangle()

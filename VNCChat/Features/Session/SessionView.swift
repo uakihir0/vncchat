@@ -241,7 +241,7 @@ struct SessionView: View {
             .accessibilityLabel("Remote screen of \(model.title)")
             .overlay {
                 if let assistant, assistant.isAgentDriving {
-                    AgentScreenEffect(framebufferSize: model.framebufferSize)
+                    AgentScreenEffect(framebufferSize: model.framebufferSize, displayedRect: screenController.displayedRect)
                         .transition(.opacity)
                 }
             }

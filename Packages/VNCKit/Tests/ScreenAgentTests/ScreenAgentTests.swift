@@ -26,7 +26,12 @@ import Testing
         #expect(KeyStep.parseSequence("cmd+space then \"Brave Browser\"") == [.chord(spotlight), .text("Brave Browser")])
         // A comma after "+" is the key itself.
         #expect(KeyStep.parseSequence("cmd+,") == [.chord(try #require(KeyChord(parsing: "cmd+,")))])
-        #expect(KeyStep.parseSequence(" , ") == nil)
+        #expect(KeyStep.parseSequence(" ;, ") == nil)
+        #expect(KeyStep.parseSequence(",") == [.chord(try #require(KeyChord(parsing: ",")))])
+        // Nothing is typed unless the parts around it are real chords.
+        for keys in ["win", "brave", "fn+f11", "cmd+tab x2", "cmd+space, fn+f11"] {
+            #expect(KeyStep.parseSequence(keys) == nil, "\(keys)")
+        }
     }
 }
 
@@ -128,6 +133,9 @@ import Testing
             Issue.record("single characters must not bypass the guard")
         }
         #expect(ActionPolicy().evaluate(.init(action: .pressKeys, keys: "return"), observation: obs) == .allow)
+        if case .deny = ActionPolicy().evaluate(.init(action: .openApp, text: "hunter22"), observation: obs) {} else {
+            Issue.record("openApp types its text too and must not bypass the guard")
+        }
         if case .deny = ActionPolicy().evaluate(.init(action: .pressKeys, keys: "cmd+a, hunter22"), observation: obs) {} else {
             Issue.record("text inside a key sequence must not bypass the guard")
         }
@@ -297,24 +305,47 @@ import Testing
 
         #expect(runner.makeAction(.init(action: .openApp), observation: observation, feedback: &feedback) == nil)
         #expect(feedback?.contains("app name") == true)
+        // The name may come in `message`; the summary shows it either way.
+        let fromMessage = AgentDecision(action: .openApp, message: "Terminal")
+        #expect(fromMessage.summary(in: observation) == "Open \"Terminal\"")
+        guard case .sequence(let messageSteps)?? = runner.makeAction(fromMessage, observation: observation, feedback: &feedback) else {
+            Issue.record("openApp with a message should work"); return
+        }
+        #expect(messageSteps.contains(.type("Terminal")))
         await harness.stop()
     }
 
-    @Test func openAppSendsTheLauncherSequence() async throws {
+    @Test func openAppTypesNothingWhenTheLauncherDoesNotOpen() async throws {
         let harness = try await DemoAgentHarness.start()
         let desktop = RecordingDesktop(harness.desktop)
+        // The demo desktop has no launcher: cmd+space changes nothing.
         let model = ScriptedModel(script: { request in
-            request.history.isEmpty ? AgentDecision(action: .openApp, text: "Notes") : AgentDecision(action: .askUser, message: "ok")
+            request.feedback == nil ? AgentDecision(action: .openApp, text: "Notes") : AgentDecision(action: .askUser, message: request.feedback)
         })
         let runner = AgentRunner(desktop: desktop, model: model, configuration: .fast)
-        _ = await runner.run(goal: "Open Notes")
-        #expect(desktop.actions == [AgentRunner.openAppAction("Notes", platform: .unknown)])
+        let outcome = await runner.run(goal: "Open Notes")
+        #expect(desktop.actions == [.keys(try #require(KeyChord(parsing: "cmd+space")))])
+        guard case .needsInput(let message) = outcome else { Issue.record("got \(outcome)"); return }
+        #expect(message.contains("launcher did not open"))
+        await harness.stop()
+    }
+
+    @Test func stopInTheMiddleOfASequenceSendsNothingMore() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let desktop = RecordingDesktop(harness.desktop)
+        let runner = AgentRunner(desktop: desktop, model: ScriptedModel(script: { _ in
+            AgentDecision(action: .pressKeys, keys: "cmd+a, hello, return")
+        }), configuration: .fast)
+        desktop.afterPerform = { _ in await MainActor.run { runner.cancel() } }
+        let outcome = await runner.run(goal: "Type hello")
+        #expect(outcome == .stopped("Stopped."))
+        #expect(desktop.actions == [.keys(try #require(KeyChord(parsing: "cmd+a")))])
         await harness.stop()
     }
 
     @Test func stopsWhenTheModelRepeatsAnInvalidAction() async throws {
         let harness = try await DemoAgentHarness.start()
-        let model = ScriptedModel(script: { _ in AgentDecision(action: .pressKeys, keys: " , ") })
+        let model = ScriptedModel(script: { _ in AgentDecision(action: .pressKeys, keys: "fn+f11") })
         let runner = AgentRunner(desktop: harness.desktop, model: model, configuration: .fast)
         let log = EventLog()
         runner.onEvent = { log.events.append($0) }
@@ -396,6 +427,7 @@ struct LiveModelTests {
         for message in [
             "What's on this screen?", "How do I open Notes?", "Summarize the open window", "開いているウィンドウは何？",
             "ここには何て書いてある？", "このボタンを押してもいい？", "画面に何が表示されていますか",
+            "ウィンドウが開いてないのはなぜ？", "ファイルを削除してしまったけど復元できる？", "Search results show what?",
         ] {
             #expect(!TaskIntent.looksLikeTask(message), "\(message)")
         }
@@ -405,5 +437,29 @@ struct LiveModelTests {
         #expect(TaskIntent.suggestsAgentMode("Switch to Agent mode and I can do it for you."))
         #expect(TaskIntent.suggestsAgentMode("エージェントモードに切り替えてください。"))
         #expect(!TaskIntent.suggestsAgentMode("The window shows a sign-up form."))
+        #expect(!TaskIntent.suggestsAgentMode("Ask mode answers questions; Agent mode operates the computer."))
+    }
+}
+
+@Suite struct SnapshotChangeTests {
+    static func snapshot(frameID: Int, filled rect: CGRect?) -> ScreenSnapshot {
+        let ctx = CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 1600,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 200))
+        if let rect {
+            ctx.setFillColor(gray: 0, alpha: 1)
+            ctx.fill(rect)
+        }
+        return ScreenSnapshot(image: ctx.makeImage()!, frameID: frameID, displayRevision: 0)
+    }
+
+    @Test func tellsALauncherFromABlinkingCaret() {
+        let base = Self.snapshot(frameID: 1, filled: nil)
+        let caret = Self.snapshot(frameID: 2, filled: CGRect(x: 100, y: 100, width: 2, height: 16))
+        let launcher = Self.snapshot(frameID: 3, filled: CGRect(x: 100, y: 40, width: 200, height: 30))
+        #expect(base.changedFraction(from: base) == 0)
+        #expect(caret.changedFraction(from: base) < AgentRunner.launcherMinimumChange)
+        #expect(launcher.changedFraction(from: base) > AgentRunner.launcherMinimumChange)
     }
 }

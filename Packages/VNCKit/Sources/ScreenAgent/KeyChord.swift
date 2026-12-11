@@ -44,8 +44,13 @@ public enum KeyStep: Sendable, Equatable {
     case text(String)
 
     /// Parses lenient key sequences such as "cmd+space, brave, return" or "cmd+l then return".
-    /// Parts that are not chords are typed as text. Returns `nil` when there is nothing to do.
+    /// In a sequence that presses at least one chord, plain words are typed as text. Returns `nil`
+    /// when there is nothing to do or a part looks like a chord that can't be pressed ("fn+f11",
+    /// or a lone "win"), so nothing is ever typed by accident.
     public static func parseSequence(_ text: String) -> [KeyStep]? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A lone separator is the key itself.
+        if trimmed.count == 1, let chord = KeyChord(parsing: trimmed) { return [.chord(chord)] }
         var parts: [String] = []
         var current = ""
         for character in text.replacingOccurrences(of: " then ", with: ",", options: .caseInsensitive) {
@@ -60,10 +65,20 @@ public enum KeyStep: Sendable, Equatable {
         parts.append(current)
         parts = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !parts.isEmpty else { return nil }
-        return parts.map { part in
-            if let chord = KeyChord(parsing: part) { return .chord(chord) }
-            // Models sometimes quote what should be typed: `"brave"`.
-            return .text(part.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”「」`")))
+        var steps: [KeyStep] = []
+        for part in parts {
+            if let chord = KeyChord(parsing: part) {
+                steps.append(.chord(chord))
+            } else if part.contains("+") {
+                return nil
+            } else {
+                // Models sometimes quote what should be typed: `"brave"`.
+                let text = part.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”「」`"))
+                guard !text.isEmpty else { return nil }
+                steps.append(.text(text))
+            }
         }
+        guard steps.contains(where: { if case .chord = $0 { true } else { false } }) else { return nil }
+        return steps
     }
 }

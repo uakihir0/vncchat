@@ -16,6 +16,8 @@ protocol RemoteScreenInputHandler: AnyObject {
 /// AppKit view that draws the remote framebuffer and forwards mouse and keyboard input.
 final class RemoteScreenNSView: NSView {
     weak var inputHandler: RemoteScreenInputHandler?
+    /// Called whenever the drawn screen rectangle changes (resize, zoom, pan).
+    var onContentRectChange: ((CGRect) -> Void)?
     var naturalScrolling = true
     var showsRemoteCursor = true { didSet { window?.invalidateCursorRects(for: self) } }
 
@@ -109,6 +111,7 @@ final class RemoteScreenNSView: NSView {
         CATransaction.setDisableActions(true)
         contentLayer.frame = geometry.contentRect
         CATransaction.commit()
+        onContentRectChange?(geometry.contentRect)
         window?.invalidateCursorRects(for: self)
     }
 

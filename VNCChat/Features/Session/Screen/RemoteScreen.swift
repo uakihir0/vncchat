@@ -9,8 +9,18 @@ final class RemoteScreenController {
     var softwareKeyboardVisible = false
     /// Framebuffer point the AI agent is acting on, if any.
     var agentHighlight: CGPoint?
+    /// Where the remote screen is drawn in the screen view, including zoom and pan.
+    var displayedRect: CGRect?
 
     func resetZoom() { resetZoomRequests += 1 }
+
+    /// Reported by the screen view during layout; published on the next turn so SwiftUI isn't
+    /// changed in the middle of an update.
+    func setDisplayedRect(_ rect: CGRect) {
+        Task { @MainActor in
+            if self.displayedRect != rect { self.displayedRect = rect }
+        }
+    }
 }
 
 /// SwiftUI wrapper around the platform remote screen view.
@@ -56,6 +66,7 @@ extension RemoteScreen: UIViewRepresentable {
     func makeUIView(context: Context) -> RemoteScreenUIView {
         let view = RemoteScreenUIView()
         view.inputHandler = context.coordinator
+        view.onContentRectChange = { [weak controller] rect in controller?.setDisplayedRect(rect) }
         context.coordinator.controller = controller
         view.onSoftwareKeyboardDismissed = { [weak coordinator = context.coordinator] in
             guard let coordinator, coordinator.lastKeyboardVisible else { return }
@@ -83,6 +94,7 @@ extension RemoteScreen: NSViewRepresentable {
     func makeNSView(context: Context) -> RemoteScreenNSView {
         let view = RemoteScreenNSView()
         view.inputHandler = context.coordinator
+        view.onContentRectChange = { [weak controller] rect in controller?.setDisplayedRect(rect) }
         DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
         return view
     }

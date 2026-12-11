@@ -17,6 +17,8 @@ protocol RemoteScreenInputHandler: AnyObject {
 /// events into RFB input.
 final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
     weak var inputHandler: RemoteScreenInputHandler?
+    /// Called whenever the drawn screen rectangle changes (resize, zoom, pan).
+    var onContentRectChange: ((CGRect) -> Void)?
     var touchMode: TouchInputMode = .direct
     var naturalScrolling = true
     var showsRemoteCursor = true { didSet { updateCursorLayer() } }
@@ -128,6 +130,7 @@ final class RemoteScreenUIView: UIView, UIGestureRecognizerDelegate {
         CATransaction.setDisableActions(true)
         contentLayer.frame = geometry.contentRect
         CATransaction.commit()
+        onContentRectChange?(geometry.contentRect)
         updateCursorLayer()
     }
 

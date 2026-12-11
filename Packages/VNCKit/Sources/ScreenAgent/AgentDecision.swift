@@ -44,6 +44,11 @@ public struct AgentDecision: Sendable, Equatable {
         self.message = message
     }
 
+    /// App to open for `openApp`: models put it in `text`, sometimes in `message`.
+    public var appName: String? {
+        [text, message].lazy.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+    }
+
     /// Human readable summary, e.g. `Click "Create Account"`.
     public func summary(in observation: ScreenObservation?) -> String {
         let target: String = {
@@ -57,7 +62,7 @@ public struct AgentDecision: Sendable, Equatable {
         case .rightClick: return "Right-click \(target)"
         case .typeText: return target.isEmpty ? "Type \"\(text ?? "")\"" : "Type \"\(text ?? "")\" into \(target)"
         case .pressKeys: return "Press \(keys ?? "")"
-        case .openApp: return "Open \"\(text ?? "")\""
+        case .openApp: return "Open \"\(appName ?? "")\""
         case .scroll: return "Scroll \((scrollAmount ?? 0) >= 0 ? "down" : "up") \(abs(scrollAmount ?? 0))"
         case .drag: return "Drag \(target) to (\(toX ?? 0), \(toY ?? 0))"
         case .wait: return "Wait"

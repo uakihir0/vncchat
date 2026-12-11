@@ -218,12 +218,13 @@ final class AssistantModel {
 
     /// Runs a request made in Ask mode with the agent, switching the panel to Agent mode.
     func runInAgentMode(_ handoff: ChatMessage) {
-        guard !isBusy, session.isConnected else { return }
-        messages.removeAll { $0.id == handoff.id }
+        guard !isBusy, session.isConnected, let index = messages.firstIndex(where: { $0.id == handoff.id }) else { return }
+        // Repeat the request unless its bubble sits right above the card (and so above the run).
+        let followsRequest = index > 0 && messages[index - 1].role == .user && messages[index - 1].text == handoff.text
+        messages.remove(at: index)
         mode = .agent
         pendingQuestion = nil
-        // The request already shows as a user message unless the model's answer came in between.
-        runAgent(goal: handoff.text, showsGoal: handoff.isOffer)
+        runAgent(goal: handoff.text, showsGoal: !followsRequest || index != messages.count)
     }
 
     /// Answers a request in Ask mode after all, when it was mistaken for a task.

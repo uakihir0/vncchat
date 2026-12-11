@@ -19,6 +19,28 @@ public struct ScreenSnapshot: @unchecked Sendable {
     public var width: Int { image.width }
     public var height: Int { image.height }
 
+    /// Share of pixels (sampled on a 4-pixel grid) that differ from `other`; 1 when sizes differ.
+    /// Tells a launcher opening apart from a blinking text cursor.
+    public func changedFraction(from other: ScreenSnapshot) -> Double {
+        if frameID == other.frameID { return 0 }
+        guard width == other.width, height == other.height,
+              let a = image.dataProvider?.data, let b = other.image.dataProvider?.data,
+              image.bytesPerRow == other.image.bytesPerRow, image.bitsPerPixel == other.image.bitsPerPixel,
+              image.bitsPerPixel >= 8 else { return 1 }
+        let bytesPerPixel = image.bitsPerPixel / 8, bytesPerRow = image.bytesPerRow
+        guard CFDataGetLength(a) >= bytesPerRow * height, CFDataGetLength(b) >= bytesPerRow * height,
+              let pa = CFDataGetBytePtr(a), let pb = CFDataGetBytePtr(b) else { return 1 }
+        var differing = 0, sampled = 0
+        for y in stride(from: 0, to: height, by: 4) {
+            for x in stride(from: 0, to: width, by: 4) {
+                let offset = y * bytesPerRow + x * bytesPerPixel
+                sampled += 1
+                if memcmp(pa + offset, pb + offset, bytesPerPixel) != 0 { differing += 1 }
+            }
+        }
+        return sampled == 0 ? 0 : Double(differing) / Double(sampled)
+    }
+
     /// Whether both snapshots show exactly the same pixels.
     public func hasSameContent(as other: ScreenSnapshot) -> Bool {
         if frameID == other.frameID { return true }

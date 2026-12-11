@@ -244,7 +244,18 @@ public final class AgentRunner {
             if case .wait = decision.action {
                 try? await Task.sleep(for: .seconds(1.5))
             } else if let action {
-                await desktop.perform(action)
+                switch await perform(action, launchesApp: decision.action == .openApp, from: snapshot, generation: generation) {
+                case .finished:
+                    break
+                case .interrupted:
+                    // The user took over or stopped mid-sequence; look again before doing anything else.
+                    if let stop = await checkpoint() { return stop }
+                    continue
+                case .launcherDidNotOpen:
+                    feedback = "The app launcher did not open, so nothing was typed. Open the app another way, for example by clicking its icon."
+                    if let stop = reject(step, summary, reason: feedback!) { return stop }
+                    continue
+                }
             }
             let after = await desktop.settledSnapshot(timeout: configuration.settleTimeout)
             // Compare pixels: retyping the same text produces frames but no visible change.
@@ -353,8 +364,7 @@ public final class AgentRunner {
             }
             return .some(.sequence(actions))
         case .openApp:
-            guard let name = (decision.text ?? decision.message)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !name.isEmpty else {
+            guard let name = decision.appName else {
                 feedback = "openApp needs the app name in text, for example \"Safari\"."
                 return nil
             }
@@ -377,6 +387,41 @@ public final class AgentRunner {
             return nil
         }
     }
+
+    enum PerformResult { case finished, interrupted, launcherDidNotOpen }
+
+    /// Sends an action. Sequences go part by part, so a takeover or Stop in between sends nothing
+    /// more; for `openApp` the launcher must visibly open before the app name is typed.
+    func perform(_ action: DesktopAction, launchesApp: Bool, from before: ScreenSnapshot, generation: Int) async -> PerformResult {
+        guard case .sequence(let parts) = action else {
+            await desktop.perform(action)
+            return .finished
+        }
+        var pressedLauncher = false
+        var beforeLauncher = before
+        for part in parts {
+            if isCancelled || Task.isCancelled || generation != pauseGeneration { return .interrupted }
+            if case .pause(let duration) = part {
+                try? await Task.sleep(for: duration)
+                continue
+            }
+            if launchesApp, pressedLauncher {
+                // Typing into whatever has focus would be worse than not opening the app. A launcher
+                // covers a visible area; a blinking caret or a ticking clock does not.
+                guard let now = await desktop.snapshot(), now.changedFraction(from: beforeLauncher) >= Self.launcherMinimumChange else {
+                    return .launcherDidNotOpen
+                }
+                pressedLauncher = false
+            }
+            if launchesApp, part == parts.first, let current = await desktop.snapshot() { beforeLauncher = current }
+            await desktop.perform(part)
+            if launchesApp, case .keys = part, part == parts.first { pressedLauncher = true }
+        }
+        return .finished
+    }
+
+    /// Share of the screen a launcher must change before the app name is typed.
+    nonisolated static let launcherMinimumChange = 0.004
 
     /// Gap between the parts of a key sequence, so launchers and menus can open in between.
     static let sequencePause: Duration = .milliseconds(700)
