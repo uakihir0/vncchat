@@ -17,6 +17,7 @@
 		2856DACBAB396483D71A2346 /* AgentRunCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F5CAF0704B3AF2612ACD727 /* AgentRunCard.swift */; };
 		28F06A7E079BD41D2549F4BF /* CredentialsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5686075166140AEE80D9386B /* CredentialsSheet.swift */; };
 		3011839FC6B623F60866FD00 /* PlatformSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A81428B353086157D86592 /* PlatformSupport.swift */; };
+		34E3C094040F46239D924D55 /* GlassControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EE66422F5EF0922A2E19118 /* GlassControls.swift */; };
 		3C13AFD56DB8AB6990337ABA /* KeyBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CFC97B4E74B64B1D34CA08C /* KeyBar.swift */; };
 		3CB2E69C0AEE5BB88FF77888 /* RemoteScreenView+macOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD19821893861641429C2E20 /* RemoteScreenView+macOS.swift */; };
 		433B4B0807BA70D0E7D5A480 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134BD7B63740EBE26009ABF4 /* AppSettings.swift */; };
@@ -62,6 +63,7 @@
 		134BD7B63740EBE26009ABF4 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		281A12F66B46E4EF32B62A37 /* ConnectionEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionEditorView.swift; sourceTree = "<group>"; };
 		2A2BFC8F5CBE65CE5095BA0F /* ScreenGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenGeometry.swift; sourceTree = "<group>"; };
+		2EE66422F5EF0922A2E19118 /* GlassControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassControls.swift; sourceTree = "<group>"; };
 		3DA59B2772F8AC3BB737D64D /* SessionRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionRequest.swift; sourceTree = "<group>"; };
 		42DF30F49455FF022CDC33E2 /* LaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>"; };
 		49E31BE45E740CBA6449D340 /* ChatMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessage.swift; sourceTree = "<group>"; };
@@ -196,6 +198,7 @@
 			isa = PBXGroup;
 			children = (
 				134BD7B63740EBE26009ABF4 /* AppSettings.swift */,
+				2EE66422F5EF0922A2E19118 /* GlassControls.swift */,
 				7A56019120300BD665428CF0 /* OpenSessionAction.swift */,
 				51A81428B353086157D86592 /* PlatformSupport.swift */,
 				85F3C5CCB94DC0F8203273C9 /* ScreenshotTour.swift */,
@@ -409,6 +412,7 @@
 				EA221307C323D9326ABB5BF9 /* ConnectionProfile.swift in Sources */,
 				1B4EC6B9B4398A40CBBA6254 /* CredentialStore.swift in Sources */,
 				28F06A7E079BD41D2549F4BF /* CredentialsSheet.swift in Sources */,
+				34E3C094040F46239D924D55 /* GlassControls.swift in Sources */,
 				A0DBB67FA000850A1691B552 /* HomeView.swift in Sources */,
 				3C13AFD56DB8AB6990337ABA /* KeyBar.swift in Sources */,
 				F6F05B03ECDAC323E0F88C25 /* OpenSessionAction.swift in Sources */,

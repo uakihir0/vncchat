@@ -42,22 +42,16 @@ struct ChatPanel: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
-                Menu {
+                GlassIconMenu(systemImage: "ellipsis", small: true) {
                     Button("Clear Conversation", systemImage: "trash") { assistant.clearConversation() }
                         .disabled(assistant.isBusy)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(width: 20, height: 20)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
                 .accessibilityLabel("More")
                 if let onClose {
                     Button(action: onClose) {
-                        Image(systemName: "xmark").frame(width: 20, height: 20)
+                        Image(systemName: "xmark").iconFrame(small: true)
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                    .glassIconButton(small: true)
                     .accessibilityLabel("Close assistant")
                 }
             }
@@ -67,6 +61,8 @@ struct ChatPanel: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
             .accessibilityLabel("Assistant mode")
         }
         .padding(.horizontal, 14)
