@@ -54,6 +54,13 @@ enum ScreenshotTour {
         func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
         func capture(_ name: String, window title: String) async {
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.title.contains(title) }) else { return }
+            if UserDefaults.standard.bool(forKey: "ScreenshotTourStdout") {
+                // For shells that can't reach the app container: the capturer reads requests from stdout.
+                print("TOUR-CAPTURE \(prefix)-\(name) \(window.windowNumber)")
+                fflush(stdout)
+                await pause(2)
+                return
+            }
             let image = directory.appendingPathComponent("\(prefix)-\(name).png")
             try? FileManager.default.removeItem(at: image)
             let request = directory.appendingPathComponent("\(prefix)-\(name).request")
@@ -95,6 +102,8 @@ enum ScreenshotTour {
         await capture("07-agent-done", window: "VNCChat Demo")
         send(.ask("What's on this screen?")); await pause(20)
         await capture("08-ask", window: "VNCChat Demo")
+        send(.ask("Open the Notes app")); await pause(1.5)
+        await capture("16-ask-handoff", window: "VNCChat Demo")
         NSApp.windows.first { $0.title.contains("VNCChat Demo") }?.close()
 
         openWindow(value: SessionRequest.address(host: "127.0.0.1", port: 1, username: "")); await pause(5)
@@ -104,6 +113,8 @@ enum ScreenshotTour {
         await capture("12-sign-in", window: "127.0.0.1")
 
         try? "done".write(to: directory.appendingPathComponent("\(prefix).done"), atomically: true, encoding: .utf8)
+        print("TOUR-DONE")
+        fflush(stdout)
         NSApp.terminate(nil)
     }
 }

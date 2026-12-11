@@ -2,15 +2,22 @@ import CoreGraphics
 import Foundation
 import RFB
 
-/// User input entry points. Every call counts as human input, which lets the AI
-/// agent yield immediately (human takeover).
+/// User input entry points. Clicks, scrolling and keys count as human input, which lets the AI
+/// agent yield immediately (human takeover); merely moving the pointer does not.
 extension SessionModel {
     private var acceptsInput: Bool { isConnected && !viewOnly }
 
     func userPointer(_ point: CGPoint, buttons: PointerButtons) {
         // Releases always go through so nothing stays pressed after switching to view only.
         guard acceptsInput || (isConnected && buttons.isEmpty), let client else { return }
-        noteHumanInput()
+        if buttons.isEmpty, !pointerButtonsHeld {
+            // Hovering doesn't take over from the agent – only a click does. Moves aren't even sent
+            // while it drives, so the remote pointer stays where the agent put it.
+            guard !isAgentDriving() else { return }
+        } else {
+            noteHumanInput()
+        }
+        pointerButtonsHeld = !buttons.isEmpty
         pointerLocation = point
         client.movePointer(x: Int(point.x), y: Int(point.y), buttons: buttons)
     }

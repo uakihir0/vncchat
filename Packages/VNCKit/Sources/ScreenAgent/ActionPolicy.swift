@@ -50,17 +50,30 @@ public struct ActionPolicy: Sendable {
             }
             return .requireApproval("Type \"\(text)\" while a password field is visible.")
         }
+        // The app name is typed too, and lands in the focused field if the launcher doesn't open.
+        if decision.action == .openApp, passwordVisible {
+            return .deny("a password field is visible – enter passwords and codes yourself")
+        }
         // Every action that clicks something (typeText with a target clicks the field first).
         let clicks: Set<AgentDecision.Action> = [.click, .doubleClick, .rightClick, .drag, .typeText]
         if clicks.contains(decision.action), let word = Self.riskyWords.first(where: { target.contains($0) }) {
             return .requireApproval("This clicks \"\(target)\" (\(word)).")
         }
-        if decision.action == .pressKeys, let keys = decision.keys, let chord = KeyChord(parsing: keys) {
-            if Self.isDestructive(chord) {
-                return .requireApproval("The shortcut \(chord) can delete data or close apps.")
-            }
-            if passwordVisible, chord.modifiers.isEmpty, chord.keyName.count == 1 {
-                return .deny("a password field is visible – enter passwords and codes yourself")
+        if decision.action == .pressKeys, let keys = decision.keys, let steps = KeyStep.parseSequence(keys) {
+            for step in steps {
+                switch step {
+                case .chord(let chord):
+                    if Self.isDestructive(chord) {
+                        return .requireApproval("The shortcut \(chord) can delete data or close apps.")
+                    }
+                    if passwordVisible, chord.modifiers.isEmpty, chord.keyName.count == 1 {
+                        return .deny("a password field is visible – enter passwords and codes yourself")
+                    }
+                case .text:
+                    if passwordVisible {
+                        return .deny("a password field is visible – enter passwords and codes yourself")
+                    }
+                }
             }
         }
         if confirmEveryAction {

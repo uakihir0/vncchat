@@ -22,7 +22,7 @@ final class LaunchTests: XCTestCase {
     @MainActor
     func testAssistantCanBeShownAndSwitchModes() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-OpenSession", "demo", "-HideTips", "YES", "-ai.mode", "agent"]
+        app.launchArguments += ["-OpenSession", "demo", "-HideTips", "YES"]
         app.launch()
         let screen = app.descendants(matching: .any)["Remote screen of VNCChat Demo"]
         XCTAssertTrue(screen.waitForExistence(timeout: 15))
@@ -56,7 +56,7 @@ extension LaunchTests {
     @MainActor
     func testGestureGuideOpens() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-OpenSession", "demo", "-HideTips", "YES", "-ai.mode", "agent"]
+        app.launchArguments += ["-OpenSession", "demo", "-HideTips", "YES"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["Remote screen of VNCChat Demo"].waitForExistence(timeout: 15))
         if app.buttons["Gestures and shortcuts"].exists {

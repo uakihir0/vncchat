@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Hints about the remote operating system, used to pick shortcuts.
@@ -9,6 +10,13 @@ public enum RemotePlatform: String, Sendable, Codable {
         guard fallback == .unknown else { return fallback }
         let words = Set(observation.elements.map { $0.text.lowercased() })
         if words.contains("finder") || words.contains(where: { $0.hasPrefix("system settings") }) { return .macOS }
+        // The macOS menu bar: a "Window" and a "Help" menu in the top strip of the screen.
+        let menuBar = Set(observation.elements
+            .filter { $0.frame.maxY < CGFloat(observation.snapshot.height) * 0.04 }
+            .map { $0.text.lowercased() })
+        if (menuBar.contains("window") || menuBar.contains("ウインドウ")) && (menuBar.contains("help") || menuBar.contains("ヘルプ")) {
+            return .macOS
+        }
         if words.contains("start") || words.contains("recycle bin") { return .windows }
         if words.contains("activities") || words.contains("terminal") && !words.contains("finder") { return .linux }
         return .unknown

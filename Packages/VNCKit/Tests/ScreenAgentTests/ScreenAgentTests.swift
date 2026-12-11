@@ -18,6 +18,21 @@ import Testing
         #expect(KeyChord(parsing: "hyper+x") == nil)
         #expect(KeyChord(parsing: "") == nil)
     }
+
+    @Test func parsesLenientKeySequences() throws {
+        let spotlight = try #require(KeyChord(parsing: "cmd+space"))
+        let returnKey = try #require(KeyChord(parsing: "return"))
+        #expect(KeyStep.parseSequence("cmd+space, brave, return") == [.chord(spotlight), .text("brave"), .chord(returnKey)])
+        #expect(KeyStep.parseSequence("cmd+space then \"Brave Browser\"") == [.chord(spotlight), .text("Brave Browser")])
+        // A comma after "+" is the key itself.
+        #expect(KeyStep.parseSequence("cmd+,") == [.chord(try #require(KeyChord(parsing: "cmd+,")))])
+        #expect(KeyStep.parseSequence(" ;, ") == nil)
+        #expect(KeyStep.parseSequence(",") == [.chord(try #require(KeyChord(parsing: ",")))])
+        // Nothing is typed unless the parts around it are real chords.
+        for keys in ["win", "brave", "fn+f11", "cmd+tab x2", "cmd+space, fn+f11"] {
+            #expect(KeyStep.parseSequence(keys) == nil, "\(keys)")
+        }
+    }
 }
 
 @Suite(.timeLimit(.minutes(1))) struct ObservationTests {
@@ -90,6 +105,11 @@ import Testing
             }
         }
         #expect(ActionPolicy().evaluate(.init(action: .pressKeys, keys: "cmd+space"), observation: obs) == .allow)
+        // Hiding a destructive chord inside a sequence still needs approval.
+        if case .requireApproval = ActionPolicy().evaluate(.init(action: .pressKeys, keys: "cmd+space, cmd+q"), observation: obs) {} else {
+            Issue.record("a sequence with cmd+q should need approval")
+        }
+        #expect(ActionPolicy().evaluate(.init(action: .openApp, text: "Brave Browser"), observation: obs) == .allow)
     }
 
     @Test func checksRiskyTargetsClickedByCoordinates() async throws {
@@ -113,6 +133,12 @@ import Testing
             Issue.record("single characters must not bypass the guard")
         }
         #expect(ActionPolicy().evaluate(.init(action: .pressKeys, keys: "return"), observation: obs) == .allow)
+        if case .deny = ActionPolicy().evaluate(.init(action: .openApp, text: "hunter22"), observation: obs) {} else {
+            Issue.record("openApp types its text too and must not bypass the guard")
+        }
+        if case .deny = ActionPolicy().evaluate(.init(action: .pressKeys, keys: "cmd+a, hunter22"), observation: obs) {} else {
+            Issue.record("text inside a key sequence must not bypass the guard")
+        }
     }
 
     @Test func rejectsUnknownElements() async throws {
@@ -258,6 +284,78 @@ import Testing
         await harness.stop()
     }
 
+    @Test func runsKeySequencesAndOpensApps() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let runner = AgentRunner(desktop: harness.desktop, model: ScriptedModel(script: { _ in AgentDecision(action: .wait) }))
+        let observation = await ScreenObserver().observe(try #require(await harness.desktop.snapshot()))
+        let spotlight = try #require(KeyChord(parsing: "cmd+space"))
+        var feedback: String?
+        let sequence = runner.makeAction(.init(action: .pressKeys, keys: "cmd+space, brave"), observation: observation, feedback: &feedback)
+        #expect(sequence == .some(.sequence([.keys(spotlight), .pause(AgentRunner.sequencePause), .type("brave")])))
+        #expect(feedback == nil)
+
+        let open = runner.makeAction(.init(action: .openApp, text: "Brave Browser"), observation: observation, platform: .macOS, feedback: &feedback)
+        guard case .sequence(let steps)?? = open else { Issue.record("got \(String(describing: open))"); return }
+        #expect(steps.first == .keys(spotlight))
+        #expect(steps.contains(.type("Brave Browser")))
+        #expect(steps.last == .keys(try #require(KeyChord(parsing: "return"))))
+        let windows = runner.makeAction(.init(action: .openApp, text: "Edge"), observation: observation, platform: .windows, feedback: &feedback)
+        guard case .sequence(let windowsSteps)?? = windows, case .keys(let start) = windowsSteps.first else { Issue.record("got \(String(describing: windows))"); return }
+        #expect(start.keysym == KeySym.superLeft && start.modifiers.isEmpty)
+
+        #expect(runner.makeAction(.init(action: .openApp), observation: observation, feedback: &feedback) == nil)
+        #expect(feedback?.contains("app name") == true)
+        // The name may come in `message`; the summary shows it either way.
+        let fromMessage = AgentDecision(action: .openApp, message: "Terminal")
+        #expect(fromMessage.summary(in: observation) == "Open \"Terminal\"")
+        guard case .sequence(let messageSteps)?? = runner.makeAction(fromMessage, observation: observation, feedback: &feedback) else {
+            Issue.record("openApp with a message should work"); return
+        }
+        #expect(messageSteps.contains(.type("Terminal")))
+        await harness.stop()
+    }
+
+    @Test func openAppTypesNothingWhenTheLauncherDoesNotOpen() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let desktop = RecordingDesktop(harness.desktop)
+        // The demo desktop has no launcher: cmd+space changes nothing.
+        let model = ScriptedModel(script: { request in
+            request.feedback == nil ? AgentDecision(action: .openApp, text: "Notes") : AgentDecision(action: .askUser, message: request.feedback)
+        })
+        let runner = AgentRunner(desktop: desktop, model: model, configuration: .fast)
+        let outcome = await runner.run(goal: "Open Notes")
+        #expect(desktop.actions == [.keys(try #require(KeyChord(parsing: "cmd+space")))])
+        guard case .needsInput(let message) = outcome else { Issue.record("got \(outcome)"); return }
+        #expect(message.contains("launcher did not open"))
+        await harness.stop()
+    }
+
+    @Test func stopInTheMiddleOfASequenceSendsNothingMore() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let desktop = RecordingDesktop(harness.desktop)
+        let runner = AgentRunner(desktop: desktop, model: ScriptedModel(script: { _ in
+            AgentDecision(action: .pressKeys, keys: "cmd+a, hello, return")
+        }), configuration: .fast)
+        desktop.afterPerform = { _ in await MainActor.run { runner.cancel() } }
+        let outcome = await runner.run(goal: "Type hello")
+        #expect(outcome == .stopped("Stopped."))
+        #expect(desktop.actions == [.keys(try #require(KeyChord(parsing: "cmd+a")))])
+        await harness.stop()
+    }
+
+    @Test func stopsWhenTheModelRepeatsAnInvalidAction() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let model = ScriptedModel(script: { _ in AgentDecision(action: .pressKeys, keys: "fn+f11") })
+        let runner = AgentRunner(desktop: harness.desktop, model: model, configuration: .fast)
+        let log = EventLog()
+        runner.onEvent = { log.events.append($0) }
+        let outcome = await runner.run(goal: "Open Brave")
+        guard case .stopped(let message) = outcome else { Issue.record("got \(outcome)"); return }
+        #expect(message.contains("could not be carried out"))
+        #expect(log.rejections.count == 3)
+        await harness.stop()
+    }
+
     @Test func cancelStopsImmediately() async throws {
         let harness = try await DemoAgentHarness.start()
         let runner = AgentRunner(desktop: harness.desktop, model: ScriptedModel(script: { _ in AgentDecision(action: .wait) }), configuration: .fast)
@@ -311,5 +409,57 @@ struct LiveModelTests {
         print("assistant: \(answer)")
         #expect(!answer.isEmpty)
         await harness.stop()
+    }
+}
+
+@Suite struct TaskIntentTests {
+    @Test func recognisesRequestsToOperateTheComputer() {
+        for message in [
+            "Brave を起動して、Google ニュースとかで何か新しいニュースを検索して教えてください。",
+            "メモアプリを開いてください", "このフォームに名前を入力して", "Open Safari", "Please click Create Account",
+            "Can you launch the Notes app?", "search for today's news",
+        ] {
+            #expect(TaskIntent.looksLikeTask(message), "\(message)")
+        }
+    }
+
+    @Test func leavesQuestionsInAskMode() {
+        for message in [
+            "What's on this screen?", "How do I open Notes?", "Summarize the open window", "開いているウィンドウは何？",
+            "ここには何て書いてある？", "このボタンを押してもいい？", "画面に何が表示されていますか",
+            "ウィンドウが開いてないのはなぜ？", "ファイルを削除してしまったけど復元できる？", "Search results show what?",
+        ] {
+            #expect(!TaskIntent.looksLikeTask(message), "\(message)")
+        }
+    }
+
+    @Test func spotsRepliesThatPointToAgentMode() {
+        #expect(TaskIntent.suggestsAgentMode("Switch to Agent mode and I can do it for you."))
+        #expect(TaskIntent.suggestsAgentMode("エージェントモードに切り替えてください。"))
+        #expect(!TaskIntent.suggestsAgentMode("The window shows a sign-up form."))
+        #expect(!TaskIntent.suggestsAgentMode("Ask mode answers questions; Agent mode operates the computer."))
+    }
+}
+
+@Suite struct SnapshotChangeTests {
+    static func snapshot(frameID: Int, filled rect: CGRect?) -> ScreenSnapshot {
+        let ctx = CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 1600,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 200))
+        if let rect {
+            ctx.setFillColor(gray: 0, alpha: 1)
+            ctx.fill(rect)
+        }
+        return ScreenSnapshot(image: ctx.makeImage()!, frameID: frameID, displayRevision: 0)
+    }
+
+    @Test func tellsALauncherFromABlinkingCaret() {
+        let base = Self.snapshot(frameID: 1, filled: nil)
+        let caret = Self.snapshot(frameID: 2, filled: CGRect(x: 100, y: 100, width: 2, height: 16))
+        let launcher = Self.snapshot(frameID: 3, filled: CGRect(x: 100, y: 40, width: 200, height: 30))
+        #expect(base.changedFraction(from: base) == 0)
+        #expect(caret.changedFraction(from: base) < AgentRunner.launcherMinimumChange)
+        #expect(launcher.changedFraction(from: base) > AgentRunner.launcherMinimumChange)
     }
 }

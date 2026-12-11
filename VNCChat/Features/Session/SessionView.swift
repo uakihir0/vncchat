@@ -239,6 +239,13 @@ struct SessionView: View {
                 showsRemoteCursor: showRemoteCursor
             )
             .accessibilityLabel("Remote screen of \(model.title)")
+            .overlay {
+                if let assistant, assistant.isAgentDriving {
+                    AgentScreenEffect(framebufferSize: model.framebufferSize, displayedRect: screenController.displayedRect)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.smooth(duration: 0.6), value: assistant?.isAgentDriving)
         }
     }
 
@@ -372,10 +379,9 @@ struct SessionToolbar: View {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.body.weight(.semibold))
-                        .frame(width: 22, height: 22)
+                        .iconFrame()
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                .glassIconButton()
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .help("Disconnect (⇧⌘W)")
                 .accessibilityLabel("Disconnect")
@@ -385,16 +391,12 @@ struct SessionToolbar: View {
                 Spacer(minLength: 0)
 
                 if compact {
-                    Menu {
+                    GlassIconMenu(systemImage: "ellipsis") {
                         secondaryActions
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 22, height: 22)
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
                     .accessibilityLabel("More")
                 } else {
-                    HStack(spacing: 4) {
+                    GlassIconGroup {
                         Button { model.viewOnly.toggle() } label: {
                             Image(systemName: model.viewOnly ? "eye" : "cursorarrow.rays")
                         }
@@ -416,24 +418,18 @@ struct SessionToolbar: View {
                         .help("Refresh screen")
                         .accessibilityLabel("Refresh screen")
                     }
-                    .buttonStyle(.glass)
                     .disabled(!model.isConnected)
 
-                    Menu {
+                    GlassIconMenu(systemImage: (SessionLayoutPreference(rawValue: layoutPreference) ?? .automatic).symbol) {
                         layoutPicker
-                    } label: {
-                        Image(systemName: (SessionLayoutPreference(rawValue: layoutPreference) ?? .automatic).symbol)
-                            .frame(width: 22, height: 22)
                     }
-                    .buttonStyle(.glass)
                     .help("Layout")
                     .accessibilityLabel("Layout")
 
                     Button(action: onShowGuide) {
-                        Image(systemName: "questionmark").frame(width: 22, height: 22)
+                        Image(systemName: "questionmark").iconFrame()
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                    .glassIconButton()
                     .help("Gestures & Shortcuts")
                     .accessibilityLabel("Gestures and shortcuts")
                 }
@@ -441,9 +437,9 @@ struct SessionToolbar: View {
                 Button { showsAssistant.toggle() } label: {
                     Label("Assistant", systemImage: "sparkles")
                         .labelStyle(.iconOnly)
-                        .frame(width: 22, height: 22)
+                        .iconFrame()
                 }
-                .buttonStyle(.glass)
+                .glassIconButton()
                 .foregroundStyle(showsAssistant ? Color.accentColor : Color.secondary)
                 .accessibilityValue(showsAssistant ? "Shown" : "Hidden")
                 .popoverTip(tips.currentTip as? AssistantTip, arrowEdge: .top)
@@ -473,7 +469,11 @@ struct SessionToolbar: View {
             .fixedSize(horizontal: !compact, vertical: true)
         }
         .padding(.horizontal, 14)
+        #if os(macOS)
+        .frame(height: GlassIcon.size)
+        #else
         .padding(.vertical, 8)
+        #endif
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .combine)
         .popoverTip(tips.currentTip as? ControlsTip, arrowEdge: .top)

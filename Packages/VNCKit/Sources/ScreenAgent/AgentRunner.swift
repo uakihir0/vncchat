@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import RFB
 
 /// Runs the Observe → Reason → Act → Verify loop for one goal.
 ///
@@ -104,6 +105,16 @@ public final class AgentRunner {
         var feedback: String?
         var rejectedCompletions = 0
         var repeatedCount = 0
+        /// The same rejected decision, again and again, means the model is stuck.
+        var lastRejected: String?
+        var rejectedStreak = 0
+        func reject(_ step: Int, _ summary: String, reason: String) -> Outcome? {
+            onEvent(.rejected(step: step, reason: reason))
+            rejectedStreak = lastRejected == summary ? rejectedStreak + 1 : 1
+            lastRejected = summary
+            guard rejectedStreak >= 3 else { return nil }
+            return .stopped("Stopped: “\(summary)” could not be carried out (\(reason)).")
+        }
         var platform: RemotePlatform
         var previousObservation: ScreenObservation?
         var lastVerifiedFrame: Int?
@@ -141,7 +152,7 @@ public final class AgentRunner {
 
             onEvent(.thinking(step: step))
             let generation = pauseGeneration
-            let decision: AgentDecision
+            var decision: AgentDecision
             do {
                 decision = try await model.decide(DecisionRequest(
                     goal: goal, observation: observation, history: history, platform: platform,
@@ -151,6 +162,10 @@ public final class AgentRunner {
                 return .failed("The model could not decide: \(error.localizedDescription)")
             }
             feedback = nil
+            // An unknown element ID next to usable coordinates: trust the coordinates.
+            if let id = decision.elementID, observation.element(id) == nil, decision.x != nil, decision.y != nil {
+                decision.elementID = nil
+            }
             if let stop = await checkpoint() { return stop }
             // The user took over while the model was thinking: this decision is based on an old screen.
             if generation != pauseGeneration { continue }
@@ -191,7 +206,7 @@ public final class AgentRunner {
 
             // Validate before touching the remote computer.
             guard let action = makeAction(decision, observation: observation, platform: platform, feedback: &feedback) else {
-                onEvent(.rejected(step: step, reason: feedback ?? "invalid action"))
+                if let stop = reject(step, summary, reason: feedback ?? "invalid action") { return stop }
                 continue
             }
             // Typing text a field already shows is a no-op; tell the model to move on.
@@ -199,7 +214,7 @@ public final class AgentRunner {
                let text = decision.text,
                element.text.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(text.trimmingCharacters(in: .whitespaces)) == .orderedSame {
                 feedback = "The field already shows \"\(text)\", so it is filled in. Do the next part of the goal instead."
-                onEvent(.rejected(step: step, reason: feedback!))
+                if let stop = reject(step, summary, reason: feedback!) { return stop }
                 continue
             }
             switch configuration.policy.evaluate(decision, observation: observation, goal: goal) {
@@ -207,7 +222,7 @@ public final class AgentRunner {
                 break
             case .deny(let reason):
                 feedback = "That action is not allowed: \(reason). Choose another way or ask the user."
-                onEvent(.rejected(step: step, reason: reason))
+                if let stop = reject(step, summary, reason: reason) { return stop }
                 continue
             case .requireApproval(let reason):
                 onEvent(.awaitingApproval(step: step, summary: summary, reason: reason))
@@ -229,7 +244,18 @@ public final class AgentRunner {
             if case .wait = decision.action {
                 try? await Task.sleep(for: .seconds(1.5))
             } else if let action {
-                await desktop.perform(action)
+                switch await perform(action, launchesApp: decision.action == .openApp, from: snapshot, generation: generation) {
+                case .finished:
+                    break
+                case .interrupted:
+                    // The user took over or stopped mid-sequence; look again before doing anything else.
+                    if let stop = await checkpoint() { return stop }
+                    continue
+                case .launcherDidNotOpen:
+                    feedback = "The app launcher did not open, so nothing was typed. Open the app another way, for example by clicking its icon."
+                    if let stop = reject(step, summary, reason: feedback!) { return stop }
+                    continue
+                }
             }
             let after = await desktop.settledSnapshot(timeout: configuration.settleTimeout)
             // Compare pixels: retyping the same text produces frames but no visible change.
@@ -239,6 +265,7 @@ public final class AgentRunner {
                                       screenChanged: changed)
             history.append(record)
             onEvent(.executed(record))
+            lastRejected = nil
 
             // Loop detection: the same ineffective action three times in a row.
             if !changed, let previous = history.dropLast().last, previous.summary == summary, !previous.screenChanged {
@@ -321,11 +348,27 @@ public final class AgentRunner {
             }
             return .some(.type(text))
         case .pressKeys:
-            guard let keys = decision.keys, let chord = KeyChord(parsing: keys) else {
-                feedback = "pressKeys needs a key chord like cmd+space or return; \"\(decision.keys ?? "")\" is not valid."
+            // Models often describe a whole sequence ("cmd+space, brave, return"); run it as described.
+            guard let keys = decision.keys, let steps = KeyStep.parseSequence(keys) else {
+                feedback = "pressKeys needs a key chord like cmd+space or return. To open an app use openApp; to type words use typeText."
                 return nil
             }
-            return .some(.keys(chord))
+            if steps.count == 1, case .chord(let chord) = steps[0] { return .some(.keys(chord)) }
+            var actions: [DesktopAction] = []
+            for step in steps {
+                if !actions.isEmpty { actions.append(.pause(Self.sequencePause)) }
+                switch step {
+                case .chord(let chord): actions.append(.keys(chord))
+                case .text(let text): actions.append(.type(text))
+                }
+            }
+            return .some(.sequence(actions))
+        case .openApp:
+            guard let name = decision.appName else {
+                feedback = "openApp needs the app name in text, for example \"Safari\"."
+                return nil
+            }
+            return .some(Self.openAppAction(name, platform: platform))
         case .scroll:
             let point = target ?? CGPoint(x: observation.snapshot.width / 2, y: observation.snapshot.height / 2)
             let steps = max(-15, min(15, decision.scrollAmount ?? 3))
@@ -343,5 +386,59 @@ public final class AgentRunner {
         case .done, .askUser:
             return nil
         }
+    }
+
+    enum PerformResult { case finished, interrupted, launcherDidNotOpen }
+
+    /// Sends an action. Sequences go part by part, so a takeover or Stop in between sends nothing
+    /// more; for `openApp` the launcher must visibly open before the app name is typed.
+    func perform(_ action: DesktopAction, launchesApp: Bool, from before: ScreenSnapshot, generation: Int) async -> PerformResult {
+        guard case .sequence(let parts) = action else {
+            await desktop.perform(action)
+            return .finished
+        }
+        var pressedLauncher = false
+        var beforeLauncher = before
+        for part in parts {
+            if isCancelled || Task.isCancelled || generation != pauseGeneration { return .interrupted }
+            if case .pause(let duration) = part {
+                try? await Task.sleep(for: duration)
+                continue
+            }
+            if launchesApp, pressedLauncher {
+                // Typing into whatever has focus would be worse than not opening the app. A launcher
+                // covers a visible area; a blinking caret or a ticking clock does not.
+                guard let now = await desktop.snapshot(), now.changedFraction(from: beforeLauncher) >= Self.launcherMinimumChange else {
+                    return .launcherDidNotOpen
+                }
+                pressedLauncher = false
+            }
+            if launchesApp, part == parts.first, let current = await desktop.snapshot() { beforeLauncher = current }
+            await desktop.perform(part)
+            if launchesApp, case .keys = part, part == parts.first { pressedLauncher = true }
+        }
+        return .finished
+    }
+
+    /// Share of the screen a launcher must change before the app name is typed.
+    nonisolated static let launcherMinimumChange = 0.004
+
+    /// Gap between the parts of a key sequence, so launchers and menus can open in between.
+    static let sequencePause: Duration = .milliseconds(700)
+
+    /// Opens an app through the system launcher: type its name and press Return.
+    static func openAppAction(_ name: String, platform: RemotePlatform) -> DesktopAction {
+        let returnKey = KeyChord(modifiers: [], keysym: KeySym.returnKey, keyName: NamedKey.returnKey.rawValue)
+        let launcher: KeyChord = switch platform {
+        // Spotlight. Also the best guess for an unknown system: Screen Sharing is the common server.
+        case .macOS, .unknown: KeyChord(modifiers: [.command], keysym: KeySym.space, keyName: NamedKey.space.rawValue)
+        // The Windows key opens Start; Super opens the launcher on most Linux desktops.
+        case .windows, .linux: KeyChord(modifiers: [], keysym: KeySym.superLeft, keyName: "super")
+        }
+        return .sequence([
+            .keys(launcher), .pause(.milliseconds(900)),
+            .type(name), .pause(.milliseconds(1200)),
+            .keys(returnKey),
+        ])
     }
 }

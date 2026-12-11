@@ -47,7 +47,7 @@ final class ScreenshotTests: XCTestCase {
     @MainActor
     private func launch(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-HideTips", "YES", "-ai.mode", "agent", "-ApplePersistenceIgnoreState", "YES"] + arguments
+        app.launchArguments += ["-HideTips", "YES", "-ApplePersistenceIgnoreState", "YES"] + arguments
         if let appearance = ProcessInfo.processInfo.environment["SCREENSHOT_APPEARANCE"] {
             app.launchArguments += ["-app.appearance", appearance]
         }

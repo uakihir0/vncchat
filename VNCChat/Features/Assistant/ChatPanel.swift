@@ -42,22 +42,16 @@ struct ChatPanel: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
-                Menu {
+                GlassIconMenu(systemImage: "ellipsis", small: true) {
                     Button("Clear Conversation", systemImage: "trash") { assistant.clearConversation() }
                         .disabled(assistant.isBusy)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(width: 20, height: 20)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
                 .accessibilityLabel("More")
                 if let onClose {
                     Button(action: onClose) {
-                        Image(systemName: "xmark").frame(width: 20, height: 20)
+                        Image(systemName: "xmark").iconFrame(small: true)
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                    .glassIconButton(small: true)
                     .accessibilityLabel("Close assistant")
                 }
             }
@@ -67,6 +61,8 @@ struct ChatPanel: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
             .accessibilityLabel("Assistant mode")
         }
         .padding(.horizontal, 14)
@@ -284,12 +280,53 @@ private struct MessageView: View {
             if let run = message.run {
                 AgentRunCard(run: run, assistant: assistant)
             }
+        case .handoff:
+            HandoffCard(message: message, assistant: assistant)
         case .notice:
             Text(message.text)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// Offers to run an Ask-mode request with the agent, which can click and type.
+private struct HandoffCard: View {
+    let message: ChatMessage
+    let assistant: AssistantModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(message.isOffer ? "Want the agent to do this?" : "This looks like a task for the agent")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Ask mode only answers questions about the screen. In Agent mode the assistant clicks and types for you.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "cursorarrow.click.2")
+                    .foregroundStyle(Color.accentColor)
+            }
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button { assistant.runInAgentMode(message) } label: {
+                        Label("Run in Agent Mode", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.glassProminent)
+                    if !message.isOffer {
+                        Button("Answer Here") { assistant.answerInAskMode(message) }
+                            .buttonStyle(.glass)
+                    }
+                }
+            }
+            .disabled(assistant.isBusy || !assistant.session.isConnected)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
     }
 }
 

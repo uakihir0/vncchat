@@ -4,7 +4,11 @@ import ScreenAgent
 
 /// One entry in the assistant conversation.
 struct ChatMessage: Identifiable {
-    enum Role { case user, assistant, agent, notice }
+    enum Role {
+        case user, assistant, agent, notice
+        /// Offers to run an Ask-mode request with the agent; `text` holds the request.
+        case handoff
+    }
 
     let id = UUID()
     var role: Role
@@ -12,6 +16,8 @@ struct ChatMessage: Identifiable {
     var isStreaming = false
     var isError = false
     var includedScreen = false
+    /// A handoff suggested after an answer, rather than instead of one.
+    var isOffer = false
     /// Present for agent runs.
     var run: AgentRunState?
 }
