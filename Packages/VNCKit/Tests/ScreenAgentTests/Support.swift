@@ -56,3 +56,20 @@ extension AgentRunner.Configuration {
         return c
     }
 }
+
+/// Records every action before passing it on to the wrapped desktop.
+final class RecordingDesktop: RemoteDesktop, @unchecked Sendable {
+    let base: any RemoteDesktop
+    private let lock = NSLock()
+    private var recorded: [DesktopAction] = []
+
+    init(_ base: any RemoteDesktop) { self.base = base }
+
+    var actions: [DesktopAction] { lock.withLock { recorded } }
+
+    func snapshot() async -> ScreenSnapshot? { await base.snapshot() }
+    func perform(_ action: DesktopAction) async {
+        lock.withLock { recorded.append(action) }
+        await base.perform(action)
+    }
+}

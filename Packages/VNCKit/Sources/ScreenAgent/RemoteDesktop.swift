@@ -52,6 +52,10 @@ public enum DesktopAction: Sendable, Equatable {
     /// Clicks a text field, selects its contents and types `text` over it. Selection uses
     /// `selectAll` when the platform is known, otherwise a triple click.
     case fill(CGPoint, text: String, selectAll: KeyChord?)
+    /// Waits, so the remote computer can react (for example while a launcher opens).
+    case pause(Duration)
+    /// Several actions in order, such as opening an app through the launcher.
+    case sequence([DesktopAction])
 }
 
 /// The remote computer as seen by the agent. Abstracted so the loop can be tested without a server.
@@ -95,6 +99,11 @@ public struct RFBRemoteDesktop: RemoteDesktop {
     }
 
     public func perform(_ action: DesktopAction) async {
+        await send(action)
+        await client.flush()
+    }
+
+    private func send(_ action: DesktopAction) async {
         switch action {
         case .click(let point, let button, let count):
             client.click(x: Int(point.x), y: Int(point.y), button: button.pointerButton, count: count)
@@ -114,7 +123,11 @@ public struct RFBRemoteDesktop: RemoteDesktop {
                 client.click(x: Int(point.x), y: Int(point.y), count: 3)
             }
             client.type(text)
+        case .pause(let duration):
+            await client.flush()
+            try? await Task.sleep(for: duration)
+        case .sequence(let actions):
+            for action in actions { await send(action) }
         }
-        await client.flush()
     }
 }

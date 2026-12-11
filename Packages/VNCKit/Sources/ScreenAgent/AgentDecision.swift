@@ -3,7 +3,7 @@ import Foundation
 /// The next step chosen by the model. Model-agnostic so the loop can be tested with scripted models.
 public struct AgentDecision: Sendable, Equatable {
     public enum Action: String, Sendable, CaseIterable, Codable {
-        case click, doubleClick, rightClick, typeText, pressKeys, scroll, drag, wait, done, askUser
+        case click, doubleClick, rightClick, typeText, pressKeys, openApp, scroll, drag, wait, done, askUser
     }
 
     public var action: Action
@@ -17,7 +17,7 @@ public struct AgentDecision: Sendable, Equatable {
     /// Drag destination on the 0...1000 grid.
     public var toX: Int?
     public var toY: Int?
-    /// Text to type.
+    /// Text to type, or the app name for `openApp`.
     public var text: String?
     /// Key chord such as "cmd+space".
     public var keys: String?
@@ -57,6 +57,7 @@ public struct AgentDecision: Sendable, Equatable {
         case .rightClick: return "Right-click \(target)"
         case .typeText: return target.isEmpty ? "Type \"\(text ?? "")\"" : "Type \"\(text ?? "")\" into \(target)"
         case .pressKeys: return "Press \(keys ?? "")"
+        case .openApp: return "Open \"\(text ?? "")\""
         case .scroll: return "Scroll \((scrollAmount ?? 0) >= 0 ? "down" : "up") \(abs(scrollAmount ?? 0))"
         case .drag: return "Drag \(target) to (\(toX ?? 0), \(toY ?? 0))"
         case .wait: return "Wait"

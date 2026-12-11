@@ -18,6 +18,16 @@ import Testing
         #expect(KeyChord(parsing: "hyper+x") == nil)
         #expect(KeyChord(parsing: "") == nil)
     }
+
+    @Test func parsesLenientKeySequences() throws {
+        let spotlight = try #require(KeyChord(parsing: "cmd+space"))
+        let returnKey = try #require(KeyChord(parsing: "return"))
+        #expect(KeyStep.parseSequence("cmd+space, brave, return") == [.chord(spotlight), .text("brave"), .chord(returnKey)])
+        #expect(KeyStep.parseSequence("cmd+space then \"Brave Browser\"") == [.chord(spotlight), .text("Brave Browser")])
+        // A comma after "+" is the key itself.
+        #expect(KeyStep.parseSequence("cmd+,") == [.chord(try #require(KeyChord(parsing: "cmd+,")))])
+        #expect(KeyStep.parseSequence(" , ") == nil)
+    }
 }
 
 @Suite(.timeLimit(.minutes(1))) struct ObservationTests {
@@ -90,6 +100,11 @@ import Testing
             }
         }
         #expect(ActionPolicy().evaluate(.init(action: .pressKeys, keys: "cmd+space"), observation: obs) == .allow)
+        // Hiding a destructive chord inside a sequence still needs approval.
+        if case .requireApproval = ActionPolicy().evaluate(.init(action: .pressKeys, keys: "cmd+space, cmd+q"), observation: obs) {} else {
+            Issue.record("a sequence with cmd+q should need approval")
+        }
+        #expect(ActionPolicy().evaluate(.init(action: .openApp, text: "Brave Browser"), observation: obs) == .allow)
     }
 
     @Test func checksRiskyTargetsClickedByCoordinates() async throws {
@@ -113,6 +128,9 @@ import Testing
             Issue.record("single characters must not bypass the guard")
         }
         #expect(ActionPolicy().evaluate(.init(action: .pressKeys, keys: "return"), observation: obs) == .allow)
+        if case .deny = ActionPolicy().evaluate(.init(action: .pressKeys, keys: "cmd+a, hunter22"), observation: obs) {} else {
+            Issue.record("text inside a key sequence must not bypass the guard")
+        }
     }
 
     @Test func rejectsUnknownElements() async throws {
@@ -255,6 +273,55 @@ import Testing
         let outcome = await task.value
         guard case .completed = outcome else { Issue.record("got \(outcome)"); return }
         #expect(log.events.contains { if case .paused = $0 { true } else { false } })
+        await harness.stop()
+    }
+
+    @Test func runsKeySequencesAndOpensApps() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let runner = AgentRunner(desktop: harness.desktop, model: ScriptedModel(script: { _ in AgentDecision(action: .wait) }))
+        let observation = await ScreenObserver().observe(try #require(await harness.desktop.snapshot()))
+        let spotlight = try #require(KeyChord(parsing: "cmd+space"))
+        var feedback: String?
+        let sequence = runner.makeAction(.init(action: .pressKeys, keys: "cmd+space, brave"), observation: observation, feedback: &feedback)
+        #expect(sequence == .some(.sequence([.keys(spotlight), .pause(AgentRunner.sequencePause), .type("brave")])))
+        #expect(feedback == nil)
+
+        let open = runner.makeAction(.init(action: .openApp, text: "Brave Browser"), observation: observation, platform: .macOS, feedback: &feedback)
+        guard case .sequence(let steps)?? = open else { Issue.record("got \(String(describing: open))"); return }
+        #expect(steps.first == .keys(spotlight))
+        #expect(steps.contains(.type("Brave Browser")))
+        #expect(steps.last == .keys(try #require(KeyChord(parsing: "return"))))
+        let windows = runner.makeAction(.init(action: .openApp, text: "Edge"), observation: observation, platform: .windows, feedback: &feedback)
+        guard case .sequence(let windowsSteps)?? = windows, case .keys(let start) = windowsSteps.first else { Issue.record("got \(String(describing: windows))"); return }
+        #expect(start.keysym == KeySym.superLeft && start.modifiers.isEmpty)
+
+        #expect(runner.makeAction(.init(action: .openApp), observation: observation, feedback: &feedback) == nil)
+        #expect(feedback?.contains("app name") == true)
+        await harness.stop()
+    }
+
+    @Test func openAppSendsTheLauncherSequence() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let desktop = RecordingDesktop(harness.desktop)
+        let model = ScriptedModel(script: { request in
+            request.history.isEmpty ? AgentDecision(action: .openApp, text: "Notes") : AgentDecision(action: .askUser, message: "ok")
+        })
+        let runner = AgentRunner(desktop: desktop, model: model, configuration: .fast)
+        _ = await runner.run(goal: "Open Notes")
+        #expect(desktop.actions == [AgentRunner.openAppAction("Notes", platform: .unknown)])
+        await harness.stop()
+    }
+
+    @Test func stopsWhenTheModelRepeatsAnInvalidAction() async throws {
+        let harness = try await DemoAgentHarness.start()
+        let model = ScriptedModel(script: { _ in AgentDecision(action: .pressKeys, keys: " , ") })
+        let runner = AgentRunner(desktop: harness.desktop, model: model, configuration: .fast)
+        let log = EventLog()
+        runner.onEvent = { log.events.append($0) }
+        let outcome = await runner.run(goal: "Open Brave")
+        guard case .stopped(let message) = outcome else { Issue.record("got \(outcome)"); return }
+        #expect(message.contains("could not be carried out"))
+        #expect(log.rejections.count == 3)
         await harness.stop()
     }
 

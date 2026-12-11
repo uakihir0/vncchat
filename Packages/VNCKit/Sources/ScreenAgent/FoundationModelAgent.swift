@@ -50,7 +50,7 @@ public enum AssistantModelChoice: String, Sendable, CaseIterable, Codable {
 
 @Generable
 enum GeneratedAction {
-    case click, doubleClick, rightClick, typeText, pressKeys, scroll, drag, wait, done, askUser
+    case click, doubleClick, rightClick, typeText, pressKeys, openApp, scroll, drag, wait, done, askUser
 }
 
 @Generable(description: "The single next action to take on the remote computer")
@@ -69,9 +69,9 @@ struct GeneratedDecision {
     var toX: Int?
     @Guide(description: "Drag destination y on the 0-1000 grid")
     var toY: Int?
-    @Guide(description: "Text to type, for typeText")
+    @Guide(description: "For typeText: the text to type. For openApp: the app name, for example Safari or Brave Browser")
     var text: String?
-    @Guide(description: "Key chord for pressKeys, for example cmd+space, return, ctrl+c, cmd+shift+g")
+    @Guide(description: "For pressKeys: one key chord, for example return, cmd+l, ctrl+c, cmd+shift+g. Never put words to type here")
     var keys: String?
     @Guide(description: "Number of scroll steps for scroll; positive scrolls down, negative scrolls up")
     var scrollAmount: Int?
@@ -148,6 +148,7 @@ extension AgentDecision {
         case .rightClick: .rightClick
         case .typeText: .typeText
         case .pressKeys: .pressKeys
+        case .openApp: .openApp
         case .scroll: .scroll
         case .drag: .drag
         case .wait: .wait
@@ -197,6 +198,12 @@ enum AgentPrompts {
         its old content is replaced, and the text is typed. Fill one field per step.
         - Use typeText without an elementID only to type into whatever already has keyboard focus (for \
         example a search box you just opened).
+        - To start or switch to an app, use openApp with the app name in text (for example "Brave Browser" \
+        or "Notes"). It opens the system launcher, types the name and presses Return in one step. Do not \
+        try to do this yourself with pressKeys.
+        - pressKeys presses ONE key chord such as return, escape or cmd+l. Type words with typeText instead.
+        - In a web browser, go to a site or search the web with pressKeys cmd+l (ctrl+l on Windows and \
+        Linux), then typeText the address or search words, then pressKeys return.
         - The history tells you which text appeared or disappeared after each action. When the text you typed \
         appears, that field is done; move on to the next part of the goal.
         - Prefer simple standard keyboard shortcuts when they reach the goal faster.
@@ -216,19 +223,17 @@ enum AgentPrompts {
         switch platform {
         case .macOS:
             """
-            The remote computer runs macOS. Useful shortcuts: open an app with Spotlight (cmd+space, type the \
-            app name, then return); switch apps cmd+tab; copy cmd+c; paste cmd+v; undo cmd+z; find cmd+f; \
+            The remote computer runs macOS. Open apps with openApp. Useful shortcuts: switch apps cmd+tab; copy cmd+c; paste cmd+v; undo cmd+z; find cmd+f; \
             save cmd+s; close window cmd+w; in Finder go to a folder with cmd+shift+g.
             """
         case .windows:
             """
-            The remote computer runs Windows. Useful shortcuts: open the Start menu with cmd (the Windows key) \
-            and type an app name; copy ctrl+c; paste ctrl+v; undo ctrl+z; switch apps alt+tab; close alt+f4.
+            The remote computer runs Windows. Open apps with openApp. Useful shortcuts: copy ctrl+c; paste ctrl+v; undo ctrl+z; switch apps alt+tab; close alt+f4.
             """
         case .linux:
             """
-            The remote computer runs Linux. Useful shortcuts: copy ctrl+c; paste ctrl+v; undo ctrl+z; the \
-            Super key (cmd) usually opens the app launcher.
+            The remote computer runs Linux. Open apps with openApp. Useful shortcuts: copy ctrl+c; paste \
+            ctrl+v; undo ctrl+z.
             """
         case .unknown:
             "If you are unsure which operating system is shown, look for a menu bar, dock or task bar first."
@@ -249,8 +254,12 @@ enum AgentPrompts {
         if let feedback = request.feedback {
             lines.append("Important feedback: \(feedback)")
         }
-        lines.append("Screen elements (id, text, centre on the 0-1000 grid):")
-        lines.append(request.observation.elementList(limit: elementLimit))
+        if request.observation.elements.isEmpty {
+            lines.append("No text could be recognised on this screen, so there are no element IDs. Leave elementID empty and give x and y on the 0-1000 grid, read from the screenshot.")
+        } else {
+            lines.append("Screen elements (id, text, centre on the 0-1000 grid):")
+            lines.append(request.observation.elementList(limit: elementLimit))
+        }
         lines.append("Screenshot of the remote screen:")
         return lines.joined(separator: "\n")
     }
