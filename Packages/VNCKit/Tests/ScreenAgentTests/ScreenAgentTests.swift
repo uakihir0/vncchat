@@ -380,3 +380,30 @@ struct LiveModelTests {
         await harness.stop()
     }
 }
+
+@Suite struct TaskIntentTests {
+    @Test func recognisesRequestsToOperateTheComputer() {
+        for message in [
+            "Brave を起動して、Google ニュースとかで何か新しいニュースを検索して教えてください。",
+            "メモアプリを開いてください", "このフォームに名前を入力して", "Open Safari", "Please click Create Account",
+            "Can you launch the Notes app?", "search for today's news",
+        ] {
+            #expect(TaskIntent.looksLikeTask(message), "\(message)")
+        }
+    }
+
+    @Test func leavesQuestionsInAskMode() {
+        for message in [
+            "What's on this screen?", "How do I open Notes?", "Summarize the open window", "開いているウィンドウは何？",
+            "ここには何て書いてある？", "このボタンを押してもいい？", "画面に何が表示されていますか",
+        ] {
+            #expect(!TaskIntent.looksLikeTask(message), "\(message)")
+        }
+    }
+
+    @Test func spotsRepliesThatPointToAgentMode() {
+        #expect(TaskIntent.suggestsAgentMode("Switch to Agent mode and I can do it for you."))
+        #expect(TaskIntent.suggestsAgentMode("エージェントモードに切り替えてください。"))
+        #expect(!TaskIntent.suggestsAgentMode("The window shows a sign-up form."))
+    }
+}

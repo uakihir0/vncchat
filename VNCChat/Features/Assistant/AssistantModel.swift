@@ -10,7 +10,7 @@ import VoiceInput
 @Observable
 final class AssistantModel {
     enum Mode: String, CaseIterable, Identifiable {
-        case ask, agent
+        case agent, ask
         var id: String { rawValue }
         var title: String { self == .ask ? "Ask" : "Agent" }
     }
@@ -31,9 +31,8 @@ final class AssistantModel {
 
     let session: SessionModel
     let screen: RemoteScreenController
-    var mode: Mode = Mode(rawValue: UserDefaults.standard.string(forKey: SettingsKey.aiMode) ?? "") ?? .agent {
-        didSet { UserDefaults.standard.set(mode.rawValue, forKey: SettingsKey.aiMode) }
-    }
+    /// Every session starts with the agent; Ask is a per-session choice.
+    var mode: Mode = .agent
     /// The agent's open question, answered by the next message in Agent mode.
     private(set) var pendingQuestion: (runID: UUID, goal: String, question: String)?
     /// Set when the user (or teardown) stops a run, so it isn't reported as a failure.
@@ -157,7 +156,18 @@ final class AssistantModel {
     }
 
     private func ask(_ text: String) {
-        messages.append(ChatMessage(role: .user, text: text, includedScreen: includeScreen))
+        // Ask mode can't click or type: offer the agent instead of an answer that says so.
+        let isTask = TaskIntent.looksLikeTask(text)
+        messages.append(ChatMessage(role: .user, text: text, includedScreen: includeScreen && !isTask))
+        if isTask {
+            messages.append(ChatMessage(role: .handoff, text: text))
+            return
+        }
+        answer(text)
+    }
+
+    /// Streams the model's answer to `text` in Ask mode.
+    private func answer(_ text: String) {
         let reply = ChatMessage(role: .assistant, text: "", isStreaming: true)
         messages.append(reply)
         isBusy = true
@@ -181,6 +191,10 @@ final class AssistantModel {
                     updateMessage(reply.id) { $0.text = partial }
                 }
                 updateMessage(reply.id) { $0.isStreaming = false }
+                // The model noticed it was asked to do something: make switching one tap.
+                if let answer = messages.first(where: { $0.id == reply.id }), TaskIntent.suggestsAgentMode(answer.text) {
+                    messages.append(ChatMessage(role: .handoff, text: text, isOffer: true))
+                }
             } catch {
                 updateMessage(reply.id) { message in
                     message.isStreaming = false
@@ -192,15 +206,36 @@ final class AssistantModel {
         }
     }
 
+    /// Runs a request made in Ask mode with the agent, switching the panel to Agent mode.
+    func runInAgentMode(_ handoff: ChatMessage) {
+        guard !isBusy, session.isConnected else { return }
+        messages.removeAll { $0.id == handoff.id }
+        mode = .agent
+        pendingQuestion = nil
+        // The request already shows as a user message unless the model's answer came in between.
+        runAgent(goal: handoff.text, showsGoal: handoff.isOffer)
+    }
+
+    /// Answers a request in Ask mode after all, when it was mistaken for a task.
+    func answerInAskMode(_ handoff: ChatMessage) {
+        guard !isBusy, session.isConnected else { return }
+        if let index = messages.firstIndex(where: { $0.id == handoff.id }) {
+            messages.remove(at: index)
+            // The request's bubble now gets the screen after all.
+            if index > 0, messages[index - 1].role == .user { messages[index - 1].includedScreen = includeScreen }
+        }
+        answer(handoff.text)
+    }
+
     /// Updates a message by id; does nothing if it was cleared meanwhile.
     private func updateMessage(_ id: UUID, _ change: (inout ChatMessage) -> Void) {
         guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
         change(&messages[index])
     }
 
-    private func runAgent(goal: String, display: String? = nil, context: String? = nil) {
+    private func runAgent(goal: String, display: String? = nil, context: String? = nil, showsGoal: Bool = true) {
         guard let client = session.client else { return }
-        messages.append(ChatMessage(role: .user, text: display ?? goal))
+        if showsGoal { messages.append(ChatMessage(role: .user, text: display ?? goal)) }
         let run = AgentRunState(goal: goal, context: context)
         let fullGoal = context.map { "\(goal)\n\($0)" } ?? goal
         stopRequested = false
